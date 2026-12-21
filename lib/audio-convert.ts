@@ -119,6 +119,8 @@ export async function downloadAndConvertToMp3(
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
+    // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
+    ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
     logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
@@ -236,6 +238,8 @@ export async function downloadAudioWithFfmpegTags(
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
+    // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
+    ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
     logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {

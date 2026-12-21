@@ -128,22 +128,28 @@ export function getVideoSummary(videoId: string): Promise<YoutubeVideoSummary> {
   return memory.get(videoId, async () => {
     const log = getLog("youtube-video-info");
 
-    try {
-      const stored = await readStored(videoId);
-      if (stored) {
-        log.debug({ videoId }, "Video info served from DB cache");
-        return stored;
+    const useDb = getInfoTtlMs() > 0; // YOUTUBE_INFO_TTL_HOURS=0 → memory cache only
+
+    if (useDb) {
+      try {
+        const stored = await readStored(videoId);
+        if (stored) {
+          log.debug({ videoId }, "Video info served from DB cache");
+          return stored;
+        }
+      } catch (err) {
+        log.warn({ err, videoId }, "Video info DB read failed — asking YouTube");
       }
-    } catch (err) {
-      log.warn({ err, videoId }, "Video info DB read failed — asking YouTube");
     }
 
     const [basic, ytInfo] = await Promise.all([getBasicInfo(videoId), getYtDlpInfo(videoId)]);
     const summary = buildSummary(basic as unknown as BasicInfoLike, ytInfo);
 
-    await store(videoId, summary).catch((err) =>
-      log.warn({ err, videoId }, "Video info DB write failed — non-fatal")
-    );
+    if (useDb) {
+      await store(videoId, summary).catch((err) =>
+        log.warn({ err, videoId }, "Video info DB write failed — non-fatal")
+      );
+    }
     return summary;
   });
 }

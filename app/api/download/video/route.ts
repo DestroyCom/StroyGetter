@@ -15,7 +15,7 @@ import { downloadAndMergeToFile } from "@/lib/video-download";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
 import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
-const _inFlight = new Map<string, Promise<{ path: string; title: string }>>();
+const _inFlight = new Map<string, Promise<ResolveResult>>();
 
 async function saveFileRecord(
   filePath: string,
@@ -91,102 +91,27 @@ export async function GET(request: Request) {
     const canonicalUrl = canonicalYoutubeUrl(videoId);
     const cacheKey = `${videoId}:${quality}`;
 
-    // ── Fast path: file already merged — serve it without calling YouTube ──
-    const cached = await prisma.file.findFirst({
-      where: { quality, video: { url: canonicalUrl } },
-      include: { video: { select: { title: true } } },
-      orderBy: { createdAt: "desc" },
-    });
-    if (cached && fs.existsSync(cached.path)) {
-      log.info({ cacheKey, filePath: cached.path }, "Cache hit — serving existing file");
-      return sendVideoFile(request, cached.path, cached.video.title, {
-        videoId,
-        quality,
-        cacheHit: true,
-        requestStart,
-      });
-    }
-    if (cached) {
-      log.warn(
-        { cacheKey, filePath: cached.path },
-        "Stale DB cache entry — file missing on disk, re-downloading"
-      );
-      await prisma.file.delete({ where: { id: cached.id } }).catch(() => {});
-    }
-
-    // Deduplicate concurrent requests for the same video+quality
+    // One shared resolver per video+quality, registered *before* any await, so a request
+    // can never miss the cache while another one is finishing the same download.
     let pending = _inFlight.get(cacheKey);
-    let title = "";
     if (pending) {
-      log.info({ cacheKey }, "Joining existing in-flight download");
+      log.info({ cacheKey }, "Joining existing in-flight request");
     } else {
-      log.debug({ videoId }, "Cache miss — resolving info + formats (short-lived cache)");
-      let info: YoutubeVideoSummary;
-      try {
-        info = await getVideoSummary(videoId);
-      } catch (err) {
-        log.error({ err, videoId }, "Failed to fetch video info");
-        return new Response("An error occurred while processing", { status: 500 });
-      }
-
-      title = info.title || "Unknown title";
-      const formats = info.formats;
-
-      const formatMap = new Map<string, FormatData>();
-      for (const f of formats) {
-        if (!formatMap.has(f.qualityLabel)) formatMap.set(f.qualityLabel, f);
-        formatMap.set(String(f.itag), f);
-      }
-
-      const selectedFormat = formatMap.get(quality);
-      if (!selectedFormat) {
-        log.warn(
-          { quality, available: Array.from(formatMap.keys()).join(", "), videoId },
-          "Requested quality not found in available formats"
-        );
-        return new Response(
-          `Format not found. Available: ${Array.from(formatMap.keys()).join(", ")}`,
-          { status: 400 }
-        );
-      }
-
-      const sanitizedTitle = sanitizeFilename(title || "video");
-      const mergedPath = path.join(
-        TEMP_DIR,
-        "cached",
-        `${videoId}_${quality}_${sanitizedTitle}.mp4`
+      pending = resolveVideoFile({ videoId, quality, canonicalUrl, cacheKey, ffmpegPath }).finally(
+        () => _inFlight.delete(cacheKey)
       );
-
-      log.debug(
-        { videoId, title, quality, itag: selectedFormat.itag, formatsCount: formats.length },
-        "Cache miss — starting download + merge"
-      );
-
-      // Another request may have started the same download while we awaited the info
-      pending =
-        _inFlight.get(cacheKey) ??
-        (async () => {
-          await downloadAndMergeToFile(
-            canonicalUrl,
-            mergedPath,
-            String(selectedFormat.itag),
-            ffmpegPath,
-            path.join(TEMP_DIR, "source")
-          );
-          await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
-          return { path: mergedPath, title };
-        })().finally(() => _inFlight.delete(cacheKey));
       _inFlight.set(cacheKey, pending);
     }
 
     try {
-      // The shared result carries the title, so requests that joined need no extra lookup
-      const { path: filePath, title: sharedTitle } = await pending;
-      title ||= sharedTitle;
-      return sendVideoFile(request, filePath, title, {
+      const result = await pending;
+      if (result.kind === "error") {
+        return new Response(result.body, { status: result.status });
+      }
+      return sendVideoFile(request, result.path, result.title, {
         videoId,
         quality,
-        cacheHit: false,
+        cacheHit: result.cacheHit,
         requestStart,
       });
     } catch (err) {
@@ -195,6 +120,84 @@ export async function GET(request: Request) {
       return new Response("An error occurred while processing", { status: 500 });
     }
   });
+}
+
+type ResolveResult =
+  | { kind: "file"; path: string; title: string; cacheHit: boolean }
+  | { kind: "error"; status: number; body: string };
+
+/** File cache first (no YouTube call), then video info (memory/DB/YouTube), then download. */
+async function resolveVideoFile(opts: {
+  videoId: string;
+  quality: string;
+  canonicalUrl: string;
+  cacheKey: string;
+  ffmpegPath: string;
+}): Promise<ResolveResult> {
+  const { videoId, quality, canonicalUrl, cacheKey, ffmpegPath } = opts;
+  const log = getLog("video");
+
+  // ── Fast path: file already merged — serve it without calling YouTube ──
+  const cached = await prisma.file.findFirst({
+    where: { quality, video: { url: canonicalUrl } },
+    include: { video: { select: { title: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (cached && fs.existsSync(cached.path)) {
+    log.info({ cacheKey, filePath: cached.path }, "Cache hit — serving existing file");
+    return { kind: "file", path: cached.path, title: cached.video.title, cacheHit: true };
+  }
+  if (cached) {
+    log.warn(
+      { cacheKey, filePath: cached.path },
+      "Stale DB cache entry — file missing on disk, re-downloading"
+    );
+    await prisma.file.delete({ where: { id: cached.id } }).catch(() => {});
+  }
+
+  log.debug({ videoId }, "Cache miss — resolving info + formats");
+  let info: YoutubeVideoSummary;
+  try {
+    info = await getVideoSummary(videoId);
+  } catch (err) {
+    log.error({ err, videoId }, "Failed to fetch video info");
+    return { kind: "error", status: 500, body: "An error occurred while processing" };
+  }
+
+  const title = info.title || "Unknown title";
+  const formatMap = new Map<string, FormatData>();
+  for (const f of info.formats) {
+    if (!formatMap.has(f.qualityLabel)) formatMap.set(f.qualityLabel, f);
+    formatMap.set(String(f.itag), f);
+  }
+
+  const selectedFormat = formatMap.get(quality);
+  if (!selectedFormat) {
+    const available = Array.from(formatMap.keys()).join(", ");
+    log.warn({ quality, available, videoId }, "Requested quality not found in available formats");
+    return { kind: "error", status: 400, body: `Format not found. Available: ${available}` };
+  }
+
+  const mergedPath = path.join(
+    TEMP_DIR,
+    "cached",
+    `${videoId}_${quality}_${sanitizeFilename(title || "video")}.mp4`
+  );
+
+  log.debug(
+    { videoId, title, quality, itag: selectedFormat.itag, formatsCount: info.formats.length },
+    "Cache miss — starting download + merge"
+  );
+
+  await downloadAndMergeToFile(
+    canonicalUrl,
+    mergedPath,
+    String(selectedFormat.itag),
+    ffmpegPath,
+    path.join(TEMP_DIR, "source")
+  );
+  await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
+  return { kind: "file", path: mergedPath, title, cacheHit: false };
 }
 
 function sendVideoFile(

@@ -117,9 +117,10 @@ type BasicInfo = Awaited<ReturnType<Awaited<ReturnType<typeof getInnertube>>["ge
 const basicInfoCache = new TtlCache<BasicInfo>(TTL_MS, MAX_ENTRIES);
 
 export function getBasicInfo(videoId: string): Promise<BasicInfo> {
-  return basicInfoCache.get(videoId, async () =>
+  // The deadline covers Innertube session creation too (cold start can stall).
+  return basicInfoCache.get(videoId, () =>
     withTimeout(
-      (await getInnertube()).getBasicInfo(videoId),
+      getInnertube().then((yt) => yt.getBasicInfo(videoId)),
       LOAD_TIMEOUT_MS,
       "innertube getBasicInfo"
     )
