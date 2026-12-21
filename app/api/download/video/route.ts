@@ -1,12 +1,12 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
+import { respondWithFile } from "@/lib/file-response";
 import { extractVideoId } from "@/lib/innertube";
 import { prisma } from "@/lib/prisma";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
-import { buildContentDisposition, TEMP_DIR } from "@/lib/route-utils";
+import { TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { sanitizeFilename } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
@@ -237,13 +237,11 @@ function sendVideoFile(
     }
   );
 
-  const stream = fs.createReadStream(filePath);
-  // biome-ignore lint/suspicious/noExplicitAny: Next.js stream cast
-  return new NextResponse(stream as any, {
-    headers: {
-      "Content-Type": "video/mp4",
-      "Content-Length": String(fileSizeBytes),
-      "Content-Disposition": buildContentDisposition(title, "mp4"),
-    },
+  return respondWithFile(request, {
+    path: filePath,
+    title: title,
+    ext: "mp4",
+    contentType: "video/mp4",
+    deleteAfter: false,
   });
 }

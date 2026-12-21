@@ -1,12 +1,12 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
 import { type AudioOutputFormat, downloadAudioWithFfmpegTags } from "@/lib/audio-convert";
+import { respondWithFile } from "@/lib/file-response";
 import { extractVideoId } from "@/lib/innertube";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
-import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
+import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
@@ -129,9 +129,6 @@ export async function GET(request: Request) {
         "Sending audio response"
       );
 
-      const stream = fs.createReadStream(audioPath);
-      stream.on("close", () => cleanFiles([audioPath]));
-
       void trackServer(
         "download_completed",
         {
@@ -150,13 +147,12 @@ export async function GET(request: Request) {
         }
       );
 
-      // biome-ignore lint/suspicious/noExplicitAny: Next.js stream cast
-      return new NextResponse(stream as any, {
-        headers: {
-          "Content-Type": format === "wav" ? "audio/wav" : "audio/mpeg",
-          "Content-Length": String(fileSizeBytes),
-          "Content-Disposition": buildContentDisposition(title, format),
-        },
+      return respondWithFile(request, {
+        path: audioPath,
+        title: title,
+        ext: format,
+        contentType: format === "wav" ? "audio/wav" : "audio/mpeg",
+        deleteAfter: true,
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;

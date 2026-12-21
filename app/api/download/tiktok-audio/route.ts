@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
+import { respondWithFile } from "@/lib/file-response";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
-import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
+import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { tiktok_validate } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
@@ -206,15 +206,12 @@ export async function GET(request: Request) {
         }
       );
 
-      const stream = fs.createReadStream(mp3Path);
-      stream.on("close", () => cleanFiles([mp3Path]));
-
-      // biome-ignore lint/suspicious/noExplicitAny: Next.js stream cast
-      return new NextResponse(stream as any, {
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Content-Disposition": buildContentDisposition("tiktok_audio", "mp3"),
-        },
+      return respondWithFile(request, {
+        path: mp3Path,
+        title: "tiktok_audio",
+        ext: "mp3",
+        contentType: "audio/mpeg",
+        deleteAfter: true,
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
