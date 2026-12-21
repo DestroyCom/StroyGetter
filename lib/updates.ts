@@ -14,6 +14,49 @@ export type UpdateEntry = {
 
 export const updates: UpdateEntry[] = [
   {
+    slug: "youtube-downloads-are-back",
+    title: "YouTube downloads are back on stroygetter.fr",
+    date: "2026-12-21",
+    description:
+      "YouTube stopped answering our server for a while. Here is what happened, what we changed to bring downloads back, why there are now fair-use limits on the web version, and why the desktop app was never affected.",
+    keywords: [
+      "stroygetter youtube not working",
+      "youtube downloader fixed",
+      "youtube sign in to confirm you're not a bot",
+      "youtube downloader limit",
+      "stroygetter native no limit",
+      "téléchargeur youtube ne marche plus",
+      "descargar youtube no funciona",
+      "baixar youtube não funciona",
+    ],
+    sections: [
+      {
+        heading: "What went wrong",
+        body: "For the past few weeks, YouTube downloads on stroygetter.fr failed for almost everyone, while TikTok and Twitch kept working normally. The cause was on YouTube's side: like many free download tools, our server ended up flagged as automated traffic. Once that happens, YouTube answers every request with a \"Sign in to confirm you're not a bot\" check, and no amount of retrying gets past it. Updating yt-dlp, the engine we use to fetch videos, was not enough on its own: the block was tied to where our requests came from, not to the software making them.",
+      },
+      {
+        heading: "A new route for YouTube traffic",
+        body: "We rebuilt the way the web version talks to YouTube. YouTube requests now go out through a new network infrastructure, separate from the rest of the site, while TikTok and Twitch keep using the same path as before. On top of that, StroyGetter now uses the same verification tokens and JavaScript challenge solving that YouTube expects from a regular player, so our requests look like what they are: someone watching, then saving, a single video.",
+      },
+      {
+        heading: "Fewer calls to YouTube for the same result",
+        body: "The less often we knock on YouTube's door, the longer this new setup stays healthy. So we also trimmed the download path. Video information is now fetched once and shared between the page you see and the download that follows, instead of being requested several times. MP4 files are produced by a single download step instead of several. And when a file has already been prepared recently, StroyGetter checks its cache first and serves it directly, without contacting YouTube at all. In practice, a typical MP4 download now costs a fraction of the calls it used to.",
+      },
+      {
+        heading: "Fair-use limits on the web version",
+        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. If you do reach a limit, StroyGetter tells you clearly, explains when you can try again, and points you to the desktop app. Files served from the cache do not count toward your limit, and TikTok and Twitch downloads are not limited at all.",
+      },
+      {
+        heading: "StroyGetter Native: still zero restrictions",
+        body: "None of this applies to StroyGetter Native, the desktop app for Windows, macOS and Linux. It runs yt-dlp and FFmpeg directly on your computer and talks to YouTube from your own connection, so it was never affected by the block and it has no quotas, no shared server and no waiting. If you download a lot from YouTube, or simply want the most reliable option, it is the best way to use StroyGetter. It is free, open source, and available at stroygetter.fr/app.",
+      },
+      {
+        heading: "If something still fails",
+        body: "YouTube changes its defences regularly, so occasional hiccups can still happen. yt-dlp is updated automatically as soon as a new version is released, and we keep an eye on download errors. If a video keeps failing, please open an issue on GitHub with the link: it helps us spot problems quickly. Thanks to everyone who stuck around and kept using StroyGetter while YouTube was down.",
+      },
+    ],
+  },
+  {
     slug: "stroygetter-native-app",
     title: "StroyGetter Native is here — a desktop app for Windows, macOS and Linux",
     date: "2026-06-28",
