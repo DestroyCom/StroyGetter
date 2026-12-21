@@ -62,20 +62,35 @@ export async function downloadAndMergeToFile(
   log.info({ url, formatItag, maxFilesize: MAX_FILESIZE }, "Starting yt-dlp download + merge");
   const startTime = Date.now();
 
-  const proc = spawn(bin, [
-    ...YT_DLP_BASE,
-    ...getCookiesArgs(),
-    ...getBgutilArgs(),
-    "-f",
-    buildMergeFormat(formatItag),
-    "--merge-output-format",
-    "mp4",
-    "--ffmpeg-location",
-    ffmpegPath,
-    "-o",
-    tmpOut,
-    url,
-  ]);
+  // Own process group (POSIX) so a timeout can stop yt-dlp *and* the ffmpeg merger it spawns.
+  const ownGroup = process.platform !== "win32";
+  const proc = spawn(
+    bin,
+    [
+      ...YT_DLP_BASE,
+      ...getCookiesArgs(),
+      ...getBgutilArgs(),
+      "-f",
+      buildMergeFormat(formatItag),
+      "--merge-output-format",
+      "mp4",
+      "--ffmpeg-location",
+      ffmpegPath,
+      "-o",
+      tmpOut,
+      url,
+    ],
+    { detached: ownGroup }
+  );
+
+  const killTree = () => {
+    try {
+      if (ownGroup && proc.pid) process.kill(-proc.pid, "SIGKILL");
+      else proc.kill("SIGKILL");
+    } catch {
+      // already gone
+    }
+  };
 
   const stderrLines: string[] = [];
   proc.stderr.on("data", (d: Buffer) => {
@@ -90,13 +105,15 @@ export async function downloadAndMergeToFile(
 
   try {
     await new Promise<void>((resolve, reject) => {
+      let timedOut = false;
       const timeout = setTimeout(() => {
-        proc.kill();
+        timedOut = true;
         log.error(
           { url, formatItag, timeoutMs: DOWNLOAD_TIMEOUT_MS },
-          "yt-dlp download timed out — process killed"
+          "yt-dlp download timed out — killing process group"
         );
-        reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
+        // Rejection happens on "close", once yt-dlp is gone, so cleanup doesn't race ffmpeg.
+        killTree();
       }, DOWNLOAD_TIMEOUT_MS);
 
       proc.on("error", (err) => {
@@ -109,7 +126,11 @@ export async function downloadAndMergeToFile(
           if (/error/i.test(line)) log.error({ raw: line }, "yt-dlp error output");
           else log.warn({ raw: line }, "yt-dlp stderr");
         }
-        if (code !== 0) {
+        if (timedOut) {
+          // SIGKILL on the group also reaches ffmpeg; this is a no-op if it already exited.
+          killTree();
+          reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
+        } else if (code !== 0) {
           log.error({ exitCode: code, url, formatItag }, "yt-dlp exited with non-zero code");
           reject(new Error(`yt-dlp exited with code ${code}`));
         } else if (!fs.existsSync(tmpOut)) {

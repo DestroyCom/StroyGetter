@@ -15,7 +15,7 @@ import { downloadAndMergeToFile } from "@/lib/video-download";
 import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
 import { getVideoFormats } from "@/lib/ytdlp-info";
 
-const _inFlight = new Map<string, Promise<string>>();
+const _inFlight = new Map<string, Promise<{ path: string; title: string }>>();
 
 async function saveFileRecord(
   filePath: string,
@@ -174,21 +174,15 @@ export async function GET(request: Request) {
             path.join(TEMP_DIR, "source")
           );
           await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
-          return mergedPath;
+          return { path: mergedPath, title };
         })().finally(() => _inFlight.delete(cacheKey));
       _inFlight.set(cacheKey, pending);
     }
 
     try {
-      const filePath = await pending;
-      if (!title) {
-        // Joined an in-flight download: the title is in the DB record it created
-        const rec = await prisma.file.findUnique({
-          where: { path: filePath },
-          include: { video: { select: { title: true } } },
-        });
-        title = rec?.video.title ?? "video";
-      }
+      // The shared result carries the title, so requests that joined need no extra lookup
+      const { path: filePath, title: sharedTitle } = await pending;
+      title ||= sharedTitle;
       return sendVideoFile(request, filePath, title, {
         videoId,
         quality,

@@ -19,7 +19,19 @@ const TTL_MS = 10 * 60 * 1000;
 /** yt-dlp JSON can weigh several hundred KB (captions URLs) — keep the cache bounded. */
 const MAX_ENTRIES = 50;
 
-type Entry<T> = { expiresAt: number; value: Promise<T> };
+type Entry<T> = { expiresAt: number; value: Promise<T>; settled: boolean };
+
+/** A stalled yt-dlp / innertube call must fail, so it frees the shared key for a retry. */
+const LOAD_TIMEOUT_MS = 60_000;
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 export class TtlCache<T> {
   private readonly store = new Map<string, Entry<T>>();
@@ -42,15 +54,23 @@ export class TtlCache<T> {
     if (hit) this.store.delete(key);
 
     const value = load();
-    this.store.set(key, { expiresAt: t + this.ttlMs, value });
-    value.catch(() => {
-      if (this.store.get(key)?.value === value) this.store.delete(key);
-    });
+    const entry: Entry<T> = { expiresAt: t + this.ttlMs, value, settled: false };
+    this.store.set(key, entry);
+    value.then(
+      () => {
+        entry.settled = true;
+      },
+      () => {
+        entry.settled = true;
+        if (this.store.get(key) === entry) this.store.delete(key);
+      }
+    );
 
-    // Map keeps insertion order: drop expired entries, then the oldest ones.
+    // Map keeps insertion order: drop expired entries, then the oldest settled ones.
+    // Pending loads are never evicted, so concurrent callers keep sharing them.
     for (const [k, e] of this.store) {
-      if (this.store.size <= this.maxEntries && e.expiresAt > t) break;
-      if (e.expiresAt <= t || this.store.size > this.maxEntries) this.store.delete(k);
+      if (this.store.size <= this.maxEntries) break;
+      if (e.settled || e.expiresAt <= t) this.store.delete(k);
     }
     return value;
   }
@@ -73,16 +93,21 @@ const ytDlpInfoCache = new TtlCache<YtDlpInfoJson>(TTL_MS, MAX_ENTRIES);
 export function getYtDlpInfo(videoId: string): Promise<YtDlpInfoJson> {
   return ytDlpInfoCache.get(videoId, async () => {
     const ytdl = selectYtDlpPath();
-    const info = await ytdl(canonicalYoutubeUrl(videoId), {
-      dumpJson: true,
-      noWarnings: true,
-      noCheckCertificates: true,
-      noPlaylist: true,
-      format: "bestvideo*+bestaudio*/best*",
-      addHeader: ["referer:youtube.com", "user-agent:googlebot"],
-      ...getCookiesOpt(),
-      ...getBgutilOpt(),
-    });
+    // spawn's `timeout` kills yt-dlp if it stalls; the rejection evicts the key.
+    const info = await ytdl(
+      canonicalYoutubeUrl(videoId),
+      {
+        dumpJson: true,
+        noWarnings: true,
+        noCheckCertificates: true,
+        noPlaylist: true,
+        format: "bestvideo*+bestaudio*/best*",
+        addHeader: ["referer:youtube.com", "user-agent:googlebot"],
+        ...getCookiesOpt(),
+        ...getBgutilOpt(),
+      },
+      { timeout: LOAD_TIMEOUT_MS, killSignal: "SIGKILL" }
+    );
     return info as unknown as YtDlpInfoJson;
   });
 }
@@ -92,5 +117,11 @@ type BasicInfo = Awaited<ReturnType<Awaited<ReturnType<typeof getInnertube>>["ge
 const basicInfoCache = new TtlCache<BasicInfo>(TTL_MS, MAX_ENTRIES);
 
 export function getBasicInfo(videoId: string): Promise<BasicInfo> {
-  return basicInfoCache.get(videoId, async () => (await getInnertube()).getBasicInfo(videoId));
+  return basicInfoCache.get(videoId, async () =>
+    withTimeout(
+      (await getInnertube()).getBasicInfo(videoId),
+      LOAD_TIMEOUT_MS,
+      "innertube getBasicInfo"
+    )
+  );
 }

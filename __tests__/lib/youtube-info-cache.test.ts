@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { canonicalYoutubeUrl, TtlCache } from "@/lib/youtube-info-cache";
+import { canonicalYoutubeUrl, TtlCache, withTimeout } from "@/lib/youtube-info-cache";
 
 describe("TtlCache", () => {
   it("calls the loader once and shares the result", async () => {
@@ -40,6 +40,33 @@ describe("TtlCache", () => {
     const load = vi.fn(async () => -1);
     expect(await cache.get("k5", load)).toBe(5);
     expect(await cache.get("k0", load)).toBe(-1);
+  });
+});
+
+describe("TtlCache eviction", () => {
+  it("never evicts a pending load, so concurrent callers still share it", async () => {
+    const cache = new TtlCache<number>(1000, 1);
+    let release: (v: number) => void = () => {};
+    const slow = vi.fn(() => new Promise<number>((r) => (release = r)));
+    const first = cache.get("slow", slow);
+    await cache.get("other", async () => 1);
+    const second = cache.get("slow", slow);
+    expect(second).toBe(first);
+    expect(slow).toHaveBeenCalledTimes(1);
+    release(5);
+    expect(await second).toBe(5);
+  });
+});
+
+describe("withTimeout", () => {
+  it("rejects when the promise stalls", async () => {
+    await expect(withTimeout(new Promise(() => {}), 10, "stall")).rejects.toThrow(
+      "stall timed out"
+    );
+  });
+
+  it("passes through a fast result", async () => {
+    expect(await withTimeout(Promise.resolve(3), 1000, "fast")).toBe(3);
   });
 });
 
