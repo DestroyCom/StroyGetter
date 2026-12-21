@@ -11,6 +11,16 @@ function intEnv(name: string, fallback: number): number {
 }
 
 const buckets = new Map<string, number[]>();
+let lastSweep = 0;
+
+/** Drops buckets whose newest timestamp left the window. Runs at most once per window. */
+function sweep(now: number, windowMs: number): void {
+  if (now - lastSweep < windowMs) return;
+  lastSweep = now;
+  for (const [ip, timestamps] of buckets) {
+    if (now - timestamps[timestamps.length - 1] >= windowMs) buckets.delete(ip);
+  }
+}
 
 export function isRateLimited(ip: string): boolean {
   const maxRequests = intEnv("RATE_LIMIT_MAX_REQUESTS", 10);
@@ -18,9 +28,18 @@ export function isRateLimited(ip: string): boolean {
   const windowMs = Math.max(1, intEnv("RATE_LIMIT_WINDOW_S", 60)) * 1000;
 
   const now = Date.now();
+  sweep(now, windowMs);
   const timestamps = (buckets.get(ip) ?? []).filter((t) => now - t < windowMs);
-  if (timestamps.length >= maxRequests) return true;
+  if (timestamps.length >= maxRequests) {
+    buckets.set(ip, timestamps);
+    return true;
+  }
   timestamps.push(now);
   buckets.set(ip, timestamps);
   return false;
+}
+
+/** Test helper. */
+export function _bucketCount(): number {
+  return buckets.size;
 }

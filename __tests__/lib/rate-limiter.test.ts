@@ -74,4 +74,14 @@ describe("isRateLimited", () => {
       delete process.env.RATE_LIMIT_MAX_REQUESTS;
     }
   });
+
+  it("purges buckets of IPs that went quiet", async () => {
+    const { isRateLimited: fn, _bucketCount } = await import("@/lib/rate-limiter");
+    fn("1.1.1.1");
+    fn("2.2.2.2");
+    expect(_bucketCount()).toBe(2);
+    vi.setSystemTime(61_000);
+    fn("3.3.3.3");
+    expect(_bucketCount()).toBe(1);
+  });
 });
