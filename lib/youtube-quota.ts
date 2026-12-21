@@ -1,7 +1,7 @@
 /**
  * YouTube download quotas — protect the server's IP from being flagged by YouTube.
  *
- * Three independent limits, all off unless `YOUTUBE_QUOTA_ENABLED=true`:
+ * Three independent limits, on by default (`YOUTUBE_QUOTA_ENABLED=false` turns them all off):
  * - global: at most N YouTube downloads per sliding hour, whoever asks (protects the IP);
  * - personal: at most N downloads per client IP per sliding 24 h (keeps one user or a bot
  *   from draining the global quota);
@@ -17,12 +17,13 @@ export type QuotaConfig = {
   enabled: boolean;
   globalPerHour: number;
   perIpPerDay: number;
+  /** 0 = no concurrency limit (no queue, no spacing). */
   maxConcurrent: number;
-  /** Pause between the end of a job and the start of the next one. */
+  /** Pause between the end of a job and the start of the next one. 0 = none. */
   spacingMs: number;
-  /** Requests waiting for a slot beyond this are refused as "busy". */
+  /** Requests waiting for a slot beyond this are refused as "busy". 0 = unbounded. */
   maxQueue: number;
-  /** Longest a request may wait in the queue before being refused as "busy". */
+  /** Longest a request may wait in the queue before being refused as "busy". 0 = no timeout. */
   queueTimeoutMs: number;
 };
 
@@ -33,13 +34,16 @@ function intEnv(name: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-/** Read at call time so a container restart with new env applies without rebuild. */
+/**
+ * Read at call time so a container restart with new env applies without rebuild.
+ * Every numeric limit falls back to its default when unset/invalid, and 0 turns it off.
+ */
 export function getQuotaConfig(): QuotaConfig {
   return {
-    enabled: process.env.YOUTUBE_QUOTA_ENABLED === "true",
+    enabled: process.env.YOUTUBE_QUOTA_ENABLED !== "false",
     globalPerHour: intEnv("YOUTUBE_QUOTA_GLOBAL_PER_HOUR", 60),
     perIpPerDay: intEnv("YOUTUBE_QUOTA_PER_IP_PER_DAY", 10),
-    maxConcurrent: Math.max(1, intEnv("YOUTUBE_MAX_CONCURRENT", 2)),
+    maxConcurrent: intEnv("YOUTUBE_MAX_CONCURRENT", 2),
     spacingMs: intEnv("YOUTUBE_DOWNLOAD_SPACING_MS", 3000),
     maxQueue: intEnv("YOUTUBE_MAX_QUEUE", 20),
     queueTimeoutMs: intEnv("YOUTUBE_QUEUE_TIMEOUT_S", 300) * 1000,
@@ -131,10 +135,11 @@ export class YoutubeBusyError extends Error {
 
 let active = 0;
 let lastFinishedAt = 0;
-type Waiter = { start: () => void; timer: ReturnType<typeof setTimeout> };
+type Waiter = { start: () => void; timer: ReturnType<typeof setTimeout> | null };
 const queue: Waiter[] = [];
 
 function isQueueFull(cfg: QuotaConfig): boolean {
+  if (cfg.maxConcurrent === 0 || cfg.maxQueue === 0) return false;
   return active >= cfg.maxConcurrent && queue.length >= cfg.maxQueue;
 }
 
@@ -147,18 +152,23 @@ function acquire(cfg: QuotaConfig): Promise<void> {
     active++;
     return Promise.resolve();
   }
-  if (queue.length >= cfg.maxQueue) return Promise.reject(new YoutubeBusyError());
+  if (cfg.maxQueue > 0 && queue.length >= cfg.maxQueue) {
+    return Promise.reject(new YoutubeBusyError());
+  }
   return new Promise((resolve, reject) => {
     const waiter: Waiter = {
       start: () => {
-        clearTimeout(waiter.timer);
+        if (waiter.timer) clearTimeout(waiter.timer);
         resolve();
       },
-      timer: setTimeout(() => {
-        const i = queue.indexOf(waiter);
-        if (i >= 0) queue.splice(i, 1);
-        reject(new YoutubeBusyError());
-      }, cfg.queueTimeoutMs),
+      timer:
+        cfg.queueTimeoutMs > 0
+          ? setTimeout(() => {
+              const i = queue.indexOf(waiter);
+              if (i >= 0) queue.splice(i, 1);
+              reject(new YoutubeBusyError());
+            }, cfg.queueTimeoutMs)
+          : null,
     };
     queue.push(waiter);
   });
@@ -179,7 +189,7 @@ function release(): void {
  */
 export async function withYoutubeSlot<T>(fn: () => Promise<T>): Promise<T> {
   const cfg = getQuotaConfig();
-  if (!cfg.enabled) return fn();
+  if (!cfg.enabled || cfg.maxConcurrent === 0) return fn();
 
   await acquire(cfg);
   try {
@@ -214,7 +224,7 @@ export function busyResponse(): Response {
 export function _resetYoutubeQuota(): void {
   globalHits = [];
   ipHits.clear();
-  for (const w of queue) clearTimeout(w.timer);
+  for (const w of queue) if (w.timer) clearTimeout(w.timer);
   queue.length = 0;
   active = 0;
   lastFinishedAt = 0;

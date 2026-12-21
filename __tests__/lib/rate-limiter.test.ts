@@ -48,4 +48,30 @@ describe("isRateLimited", () => {
     vi.setSystemTime(61_000);
     expect(fn("1.2.3.4")).toBe(false); // 9 expired, 1+1=2 remain
   });
+
+  it("is configurable through env", async () => {
+    process.env.RATE_LIMIT_MAX_REQUESTS = "2";
+    process.env.RATE_LIMIT_WINDOW_S = "5";
+    try {
+      const { isRateLimited: fn } = await import("@/lib/rate-limiter");
+      expect(fn("1.2.3.4")).toBe(false);
+      expect(fn("1.2.3.4")).toBe(false);
+      expect(fn("1.2.3.4")).toBe(true);
+      vi.setSystemTime(5_000);
+      expect(fn("1.2.3.4")).toBe(false);
+    } finally {
+      delete process.env.RATE_LIMIT_MAX_REQUESTS;
+      delete process.env.RATE_LIMIT_WINDOW_S;
+    }
+  });
+
+  it("is disabled with RATE_LIMIT_MAX_REQUESTS=0", async () => {
+    process.env.RATE_LIMIT_MAX_REQUESTS = "0";
+    try {
+      const { isRateLimited: fn } = await import("@/lib/rate-limiter");
+      for (let i = 0; i < 50; i++) expect(fn("1.2.3.4")).toBe(false);
+    } finally {
+      delete process.env.RATE_LIMIT_MAX_REQUESTS;
+    }
+  });
 });

@@ -34,9 +34,9 @@ afterEach(() => {
 });
 
 describe("getQuotaConfig", () => {
-  it("is disabled by default with the documented defaults", () => {
+  it("is enabled by default with the documented defaults", () => {
     expect(getQuotaConfig()).toMatchObject({
-      enabled: false,
+      enabled: true,
       globalPerHour: 60,
       perIpPerDay: 10,
       maxConcurrent: 2,
@@ -44,16 +44,16 @@ describe("getQuotaConfig", () => {
   });
 
   it("ignores invalid numbers", () => {
-    setEnv({ YOUTUBE_QUOTA_GLOBAL_PER_HOUR: "abc", YOUTUBE_MAX_CONCURRENT: "0" });
+    setEnv({ YOUTUBE_QUOTA_GLOBAL_PER_HOUR: "abc", YOUTUBE_MAX_CONCURRENT: "-3" });
     const cfg = getQuotaConfig();
     expect(cfg.globalPerHour).toBe(60);
-    expect(cfg.maxConcurrent).toBe(1);
+    expect(cfg.maxConcurrent).toBe(2);
   });
 });
 
 describe("consumeYoutubeQuota", () => {
   it("always allows when disabled", () => {
-    setEnv({ YOUTUBE_QUOTA_PER_IP_PER_DAY: "1" });
+    setEnv({ YOUTUBE_QUOTA_ENABLED: "false", YOUTUBE_QUOTA_PER_IP_PER_DAY: "1" });
     for (let i = 0; i < 5; i++) expect(consumeYoutubeQuota("ip").ok).toBe(true);
   });
 
@@ -166,16 +166,17 @@ describe("withYoutubeSlot", () => {
     setEnv({
       YOUTUBE_QUOTA_ENABLED: "true",
       YOUTUBE_MAX_CONCURRENT: "1",
-      YOUTUBE_MAX_QUEUE: "0",
+      YOUTUBE_MAX_QUEUE: "1",
       YOUTUBE_DOWNLOAD_SPACING_MS: "0",
     });
     let release: () => void = () => {};
     const running = withYoutubeSlot(() => new Promise<void>((r) => (release = r)));
+    const queued = withYoutubeSlot(async () => {});
     await expect(withYoutubeSlot(async () => {})).rejects.toBeInstanceOf(YoutubeBusyError);
     // consumeYoutubeQuota also reports "busy" up front
     expect(consumeYoutubeQuota("a")).toMatchObject({ ok: false, reason: "busy" });
     release();
-    await running;
+    await Promise.all([running, queued]);
   });
 
   it("times out a request that waits too long", async () => {
@@ -197,6 +198,7 @@ describe("withYoutubeSlot", () => {
   });
 
   it("is a plain call when quotas are disabled", async () => {
+    setEnv({ YOUTUBE_QUOTA_ENABLED: "false" });
     await expect(withYoutubeSlot(async () => 42)).resolves.toBe(42);
   });
 });
@@ -215,5 +217,45 @@ describe("quotaDeniedResponse", () => {
 
   it("returns 503 when busy", () => {
     expect(quotaDeniedResponse({ reason: "busy", retryAfterSec: 60 }).status).toBe(503);
+  });
+});
+
+describe("each limit can be turned off with 0", () => {
+  it("YOUTUBE_MAX_CONCURRENT=0 runs jobs in parallel", async () => {
+    setEnv({ YOUTUBE_QUOTA_ENABLED: "true", YOUTUBE_MAX_CONCURRENT: "0" });
+    let started = 0;
+    const releases: Array<() => void> = [];
+    const jobs = [1, 2, 3].map(() =>
+      withYoutubeSlot(
+        () =>
+          new Promise<void>((r) => {
+            started++;
+            releases.push(r);
+          })
+      )
+    );
+    await new Promise((r) => setTimeout(r, 5));
+    expect(started).toBe(3);
+    for (const r of releases) r();
+    await Promise.all(jobs);
+  });
+
+  it("YOUTUBE_MAX_QUEUE=0 and YOUTUBE_QUEUE_TIMEOUT_S=0 never refuse", async () => {
+    vi.useFakeTimers();
+    setEnv({
+      YOUTUBE_QUOTA_ENABLED: "true",
+      YOUTUBE_MAX_CONCURRENT: "1",
+      YOUTUBE_MAX_QUEUE: "0",
+      YOUTUBE_QUEUE_TIMEOUT_S: "0",
+      YOUTUBE_DOWNLOAD_SPACING_MS: "0",
+    });
+    let release: () => void = () => {};
+    const running = withYoutubeSlot(() => new Promise<void>((r) => (release = r)));
+    const waiting = Array.from({ length: 30 }, () => withYoutubeSlot(async () => "done"));
+    expect(consumeYoutubeQuota("a").ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(24 * HOUR);
+    release();
+    await running;
+    await expect(Promise.all(waiting)).resolves.toHaveLength(30);
   });
 });
