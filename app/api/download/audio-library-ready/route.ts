@@ -324,9 +324,9 @@ export async function GET(request: Request) {
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
-      // Let the early download finish (or fail) before removing its output
-      await downloadPromise.catch(() => {});
-      cleanFiles([mp3Path]);
+      // Answer now; remove the early download's output once it has settled
+      // (it is bounded by the conversion timeout in lib/audio-convert.ts).
+      void downloadPromise.catch(() => {}).then(() => cleanFiles([mp3Path]));
       log.error({ err, url, videoId, totalMs }, "Library-ready audio failed");
       return new Response("An error occurred while processing", { status: 500 });
     }
