@@ -1,8 +1,7 @@
 import { searchDeezerByQuery } from "@/lib/metadata/providers/deezer";
 import { searchItunesByQuery } from "@/lib/metadata/providers/itunes";
 import type { SongMetadata } from "@/lib/metadata/types";
-import { selectYtDlpPath } from "@/lib/serverUtils";
-import { getBgutilOpt } from "@/lib/ytdlp-bgutil";
+import { getYtDlpInfo } from "@/lib/youtube-info-cache";
 
 type SubMap = Record<string, Array<{ ext: string; url: string }>>;
 
@@ -27,16 +26,9 @@ export interface CanonicalMatch {
   automatic_captions?: SubMap;
 }
 
-export async function getYtDlpFullInfo(url: string): Promise<YtDlpFullInfo> {
-  const ytdl = selectYtDlpPath();
-  const info = await ytdl(url, {
-    dumpJson: true,
-    noWarnings: true,
-    noCheckCertificates: true,
-    addHeader: ["referer:youtube.com", "user-agent:googlebot"],
-    ...getBgutilOpt(),
-  });
-  return info as unknown as YtDlpFullInfo;
+/** Full yt-dlp info, shared with the /fetch page through the short-lived info cache. */
+export async function getYtDlpFullInfo(videoId: string): Promise<YtDlpFullInfo> {
+  return (await getYtDlpInfo(videoId)) as unknown as YtDlpFullInfo;
 }
 
 // Strips trailing noise (M/V, Official Video, pipe-rest, etc.) from a YouTube title until stable.

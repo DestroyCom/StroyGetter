@@ -1,11 +1,10 @@
 "use server";
 
-import { extractVideoId, getInnertube } from "@/lib/innertube";
+import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
-import { prisma } from "@/lib/prisma";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
-import type { FormatData, VideoData } from "@/lib/types";
-import { getVideoFormats } from "@/lib/ytdlp-info";
+import type { VideoData } from "@/lib/types";
+import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
 
@@ -40,16 +39,11 @@ export const getVideoInfos = async (url: string) => {
   log.info({ videoId, url }, "Fetching video info");
   const startTime = Date.now();
 
-  const innertube = await getInnertube();
-
-  let basicInfo: Awaited<ReturnType<typeof innertube.getBasicInfo>>;
-  let formats: Awaited<ReturnType<typeof getVideoFormats>>;
-
+  // memory → DB (24 h) → YouTube; the DB row is keyed by the canonical URL,
+  // so youtu.be / shorts / watch?v=…&t= links share one entry (and one file cache)
+  let info: YoutubeVideoSummary;
   try {
-    [basicInfo, formats] = await Promise.all([
-      innertube.getBasicInfo(videoId),
-      getVideoFormats(url),
-    ]);
+    info = await getVideoSummary(videoId);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to fetch video info";
     const ytErr = msg.match(/ERROR: \[youtube\] [^:]+: (.+)/)?.[1];
@@ -64,48 +58,27 @@ export const getVideoInfos = async (url: string) => {
     return { error: finalError };
   }
 
-  const details = basicInfo.basic_info;
-  const thumbnails = details.thumbnail ?? [];
-  const bestThumbnail = thumbnails.reduce(
-    (best, t) =>
-      (t.width ?? 0) * (t.height ?? 0) > (best.width ?? 0) * (best.height ?? 0) ? t : best,
-    thumbnails[0] ?? { url: "" }
-  );
-
   const videoData: VideoData = {
     video_details: {
-      title: details.title ?? "",
-      description: details.short_description ?? "",
-      duration: String(details.duration ?? 0),
-      thumbnail: bestThumbnail.url ?? "",
-      author: details.author ?? "",
+      title: info.title,
+      description: info.description,
+      duration: String(info.duration),
+      thumbnail: bestThumbnail(info.thumbnails)?.url ?? "",
+      author: info.author,
     },
-    format: formats as FormatData[],
+    format: info.formats,
   };
 
   log.info(
     {
       videoId,
-      title: details.title,
-      durationSec: details.duration,
-      formatsCount: formats.length,
+      title: info.title,
+      durationSec: info.duration,
+      formatsCount: info.formats.length,
       durationMs: Date.now() - startTime,
     },
     "Video info fetched successfully"
   );
-
-  // Upsert video in DB for tracking (non-fatal if it fails)
-  try {
-    const dbVideo = await prisma.video.findUnique({ where: { url } });
-    if (!dbVideo) {
-      await prisma.video.create({ data: { title: details.title ?? "Unknown", url } });
-      log.debug({ videoId, title: details.title }, "Video record created in DB");
-    } else {
-      log.debug({ videoId }, "Video already exists in DB — skipping create");
-    }
-  } catch (dbErr) {
-    log.warn({ videoId, err: dbErr }, "Failed to upsert video in DB — non-fatal");
-  }
 
   return JSON.parse(JSON.stringify(videoData));
 };

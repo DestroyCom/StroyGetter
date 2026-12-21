@@ -1,0 +1,50 @@
+# YouTube on the web version: getting past the bot wall
+
+YouTube flags datacenter IPs and answers with _"Sign in to confirm you're not a bot"_.
+Once the server IP is flagged, cookies and PO tokens alone stop being enough: the
+YouTube traffic has to leave through another IP. StroyGetter routes **only YouTube**
+(yt-dlp + youtubei.js) through `YOUTUBE_PROXY`; TikTok, Twitch and lyrics keep the server IP.
+
+## Always on (no config)
+
+- `--js-runtimes node`: since yt-dlp 2025.11, YouTube's n/sig challenges need a JS
+  runtime. Only Deno is enabled by default, so without this flag yt-dlp gets few or no formats.
+- The Docker image installs `yt-dlp[default]`, which brings `yt-dlp-ejs` (the solver scripts).
+
+## Turning it on and off
+
+Everything is opt-in. Without `YOUTUBE_PROXY`, nothing goes through a proxy; the
+WARP and bgutil containers only start with `--profile youtube`. Remove the variable
+and restart to go back to the server IP.
+
+**Fallback:** the proxy is probed (TCP) every 30 s. If it is unreachable (e.g. the
+WARP container is down), YouTube requests go out through the server IP and a warning
+is logged; they switch back once the proxy answers again. youtubei.js calls also retry
+directly on a proxy connection error. Set `YOUTUBE_PROXY_FALLBACK=false` to fail
+instead. The fallback only covers a proxy that is _down_, not a proxy whose IP is
+flagged by YouTube.
+
+## Pick an egress, cheapest first
+
+| Option | Cost | Notes |
+| --- | --- | --- |
+| **Cloudflare WARP** sidecar (`docker compose --profile youtube up -d`, `YOUTUBE_PROXY=http://warp:1080`) | Free | 5 minutes to try. WARP IPs are shared, so some get flagged too: restart the `warp` container to get another one. |
+| **Home connection** over WireGuard/Tailscale (when hosted on a VPS: run a small HTTP/SOCKS proxy at home, `YOUTUBE_PROXY=socks5://<home-tailscale-ip>:1080`) | Free | Residential IP, rarely flagged. Bandwidth = your home upload speed. Useless if the server is already at home. |
+| **Residential proxy** (pay per GB) | ~€2–8/GB | Most reliable. Videos are heavy, so watch the bill (cap `MAX_FILESIZE`, maybe limit 4K). |
+| **IPv6 rotation** (host with a routed /64 or /56, typical of home ISPs) | Free | Needs network setup; YouTube may score the whole /64. |
+
+## Recommended stack
+
+1. `BGUTIL_BASE_URL=http://bgutil:4416` (PO tokens, sidecar in `docker-compose.yml`).
+2. `YOUTUBE_PROXY` pointing at one of the egresses above.
+3. Optional `COOKIES_PATH` from a **throwaway** Google account (never a personal one: it can be locked).
+4. Keep yt-dlp current (`watch_ytdlp.yml` already bumps it).
+
+## Checking it works
+
+```bash
+docker compose exec stroygetter sh -c \
+  'node_modules/youtube-dl-exec/bin/yt-dlp --js-runtimes node --proxy "$YOUTUBE_PROXY" -F https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+```
+
+A format table means the egress works. "Sign in to confirm" means that IP is flagged too.

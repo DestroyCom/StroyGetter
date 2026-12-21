@@ -11,7 +11,25 @@ export function cleanFiles(paths: string[]): void {
   }
 }
 
+function encodeRfc5987(value: string): string {
+  return encodeURIComponent(value).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+/**
+ * `filename` is a plain-ASCII fallback; `filename*` (RFC 6266 / 5987) carries the
+ * UTF-8 title, which every current browser uses when it saves a native download.
+ */
 export function buildContentDisposition(title: string, ext: string): string {
-  const safe = encodeURIComponent((title || ext).normalize("NFKD").replace(/[̀-ͯ]/g, ""));
-  return `attachment; filename="${safe}.${ext}"`;
+  const name = (title || ext).normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  const ascii =
+    name
+      .replace(/[^\x20-\x7E]/g, "")
+      .replace(/["\\/:*?<>|%;]/g, "_")
+      .replace(/\s+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_+|_+$/g, "") || ext;
+  return `attachment; filename="${ascii}.${ext}"; filename*=UTF-8''${encodeRfc5987(`${name}.${ext}`)}`;
 }

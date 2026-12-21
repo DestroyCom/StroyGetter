@@ -1,10 +1,12 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { getLog } from "@/lib/request-context";
+import { getBgutilArgs } from "@/lib/ytdlp-bgutil";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
 import { getCookiesArgs } from "@/lib/ytdlp-cookies";
 
 const MAX_FILESIZE = process.env.MAX_FILESIZE ?? "8G";
 
+// YouTube-only module: getBgutilArgs() (PO token, proxy…) must never be used for TikTok/Twitch.
 const YT_DLP_FLAGS = [
   "--no-check-certificates",
   "--no-warnings",
@@ -20,6 +22,22 @@ const YT_DLP_FLAGS = [
   "-o",
   "-",
 ];
+
+const CONVERT_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Kills both processes if the conversion stalls. The caller rejects from ffmpeg's
+ * "close" handler, so the output file is never removed while ffmpeg still writes it.
+ */
+function armTimeout(procs: ChildProcess[], log: ReturnType<typeof getLog>) {
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    log.error({ timeoutMs: CONVERT_TIMEOUT_MS }, "Audio conversion timed out — killing processes");
+    for (const p of procs) p.kill("SIGKILL");
+  }, CONVERT_TIMEOUT_MS);
+  return { state, clear: () => clearTimeout(timer) };
+}
 
 function spawnFfmpeg(ffmpegPath: string, args: string[]) {
   return spawn(ffmpegPath, args);
@@ -82,7 +100,12 @@ export async function downloadAndConvertToMp3(
   );
 
   await new Promise<void>((resolve, reject) => {
-    const ytdlProc = spawn(ytDlpBin, [...YT_DLP_FLAGS, ...getCookiesArgs(), url]);
+    const ytdlProc = spawn(ytDlpBin, [
+      ...YT_DLP_FLAGS,
+      ...getCookiesArgs(),
+      ...getBgutilArgs(),
+      url,
+    ]);
     const ffmpegProc = spawnFfmpeg(ffmpegPath, [
       "-i",
       "pipe:0",
@@ -93,8 +116,11 @@ export async function downloadAndConvertToMp3(
       "-y",
       mp3OutPath,
     ]);
+    const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
+    // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
+    ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
     logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
@@ -106,6 +132,11 @@ export async function downloadAndConvertToMp3(
       reject(err);
     });
     ffmpegProc.on("close", (code) => {
+      watchdog.clear();
+      if (watchdog.state.timedOut) {
+        reject(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
+        return;
+      }
       if (code !== 0) {
         log.error({ exitCode: code, url }, "ffmpeg exited with non-zero code");
         reject(new Error(`ffmpeg exited with code ${code}`));
@@ -197,10 +228,18 @@ export async function downloadAudioWithFfmpegTags(
   ];
 
   await new Promise<void>((resolve, reject) => {
-    const ytdlProc = spawn(ytDlpBin, [...YT_DLP_FLAGS, ...getCookiesArgs(), url]);
+    const ytdlProc = spawn(ytDlpBin, [
+      ...YT_DLP_FLAGS,
+      ...getCookiesArgs(),
+      ...getBgutilArgs(),
+      url,
+    ]);
     const ffmpegProc = spawnFfmpeg(ffmpegPath, ffmpegArgs);
+    const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
+    // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
+    ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
     logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
@@ -212,6 +251,11 @@ export async function downloadAudioWithFfmpegTags(
       reject(err);
     });
     ffmpegProc.on("close", (code) => {
+      watchdog.clear();
+      if (watchdog.state.timedOut) {
+        reject(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
+        return;
+      }
       if (code !== 0) {
         log.error({ exitCode: code, url }, "ffmpeg exited with non-zero code");
         reject(new Error(`ffmpeg exited with code ${code}`));

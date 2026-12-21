@@ -1,107 +1,47 @@
-import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
-import { extractVideoId, getInnertube } from "@/lib/innertube";
+import { respondWithFile } from "@/lib/file-response";
+import { extractVideoId } from "@/lib/innertube";
 import { prisma } from "@/lib/prisma";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
-import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
+import { TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { sanitizeFilename } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
-import type { FormatData, VideoData } from "@/lib/types";
-import { downloadStreamsToFiles } from "@/lib/video-download";
-import { getVideoFormats } from "@/lib/ytdlp-info";
+import type { FormatData } from "@/lib/types";
+import { downloadAndMergeToFile } from "@/lib/video-download";
+import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
-const _inFlight = new Map<string, Promise<string>>();
+const _inFlight = new Map<string, Promise<ResolveResult>>();
 
-function mergeAudioVideo(
-  videoPath: string,
-  audioPath: string,
-  mergedPath: string,
-  ffmpegPath: string,
-  queryData: { title: string; url: string; quality: string }
+async function saveFileRecord(
+  filePath: string,
+  data: { title: string; url: string; quality: string }
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const log = getLog("video-merge");
-    const startTime = Date.now();
-    log.info(
-      { videoPath, audioPath, mergedPath, quality: queryData.quality },
-      "FFmpeg merge started"
-    );
-
-    const proc = spawn(ffmpegPath, [
-      "-i",
-      videoPath,
-      "-i",
-      audioPath,
-      "-c:v",
-      "copy",
-      "-c:a",
-      "copy",
-      "-y",
-      mergedPath,
-    ]);
-
-    const stderrChunks: Buffer[] = [];
-    proc.stderr.on("data", (d: Buffer) => stderrChunks.push(d));
-
-    proc.on("error", (err) => {
-      log.error({ err }, "FFmpeg process error");
-      reject(err);
-    });
-
-    proc.on("close", async (code: number | null) => {
-      const durationMs = Date.now() - startTime;
-      const stderrRaw = Buffer.concat(stderrChunks).toString().trim();
-
-      if (code !== 0) {
-        // Log last relevant stderr lines on failure
-        const lastLines = stderrRaw.split("\n").slice(-5).join(" | ");
-        log.error(
-          { exitCode: code, durationMs, stderr: lastLines, quality: queryData.quality },
-          "FFmpeg merge failed"
-        );
-        reject(new Error(`ffmpeg exited with code ${code}`));
-        return;
-      }
-
-      const mergedSize = fs.existsSync(mergedPath) ? fs.statSync(mergedPath).size : 0;
-      log.info(
-        {
-          durationMs,
-          mergedSizeBytes: mergedSize,
-          quality: queryData.quality,
-          title: queryData.title,
-        },
-        "FFmpeg merge complete"
-      );
-
-      try {
-        await prisma.file.create({
-          data: {
-            path: mergedPath,
-            quality: queryData.quality,
-            video: {
-              connectOrCreate: {
-                where: { url: queryData.url },
-                create: { title: queryData.title, url: queryData.url },
-              },
-            },
+  const log = getLog("video");
+  try {
+    // A legacy record (keyed by a raw URL) may already own this path
+    await prisma.file.deleteMany({ where: { path: filePath } });
+    await prisma.file.create({
+      data: {
+        path: filePath,
+        quality: data.quality,
+        video: {
+          connectOrCreate: {
+            where: { url: data.url },
+            create: { title: data.title, url: data.url },
           },
-        });
-        log.debug({ mergedPath, quality: queryData.quality }, "File record saved to DB");
-      } catch (dbErr) {
-        // Non-fatal — file still exists, just not cached in DB
-        log.warn({ err: dbErr, mergedPath }, "Failed to save file record to DB");
-      }
-
-      cleanFiles([videoPath, audioPath]);
-      resolve();
+        },
+      },
     });
-  });
+    log.debug({ filePath, quality: data.quality }, "File record saved to DB");
+  } catch (dbErr) {
+    // Non-fatal — file still exists, just not cached in DB
+    log.warn({ err: dbErr, filePath }, "Failed to save file record to DB");
+  }
 }
 
 export async function GET(request: Request) {
@@ -148,153 +88,157 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
-    log.debug({ videoId }, "Fetching innertube basicInfo + yt-dlp formats");
-    const innertube = await getInnertube();
-    const [basicInfo, formats] = await Promise.all([
-      innertube.getBasicInfo(videoId),
-      getVideoFormats(url),
-    ]);
-
-    const details = basicInfo.basic_info;
-    const title = details.title ?? "Unknown title";
-    const duration = details.duration ?? 0;
-
-    const formatMap = new Map<string, FormatData>();
-    for (const f of formats) {
-      if (!formatMap.has(f.qualityLabel)) formatMap.set(f.qualityLabel, f);
-      formatMap.set(String(f.itag), f);
-    }
-
-    const selectedFormat = formatMap.get(quality);
-    if (!selectedFormat) {
-      log.warn(
-        { quality, available: Array.from(formatMap.keys()).join(", "), videoId },
-        "Requested quality not found in available formats"
-      );
-      return new Response(
-        `Format not found. Available: ${Array.from(formatMap.keys()).join(", ")}`,
-        {
-          status: 400,
-        }
-      );
-    }
-
-    log.debug(
-      {
-        videoId,
-        title,
-        durationSec: duration,
-        quality,
-        itag: selectedFormat.itag,
-        formatsCount: formats.length,
-      },
-      "Video info resolved"
-    );
-
-    const videoData: VideoData = {
-      video_details: {
-        id: videoId,
-        title,
-        description: details.short_description ?? "",
-        duration: String(duration),
-        thumbnail: details.thumbnail?.[0]?.url ?? "",
-        author: details.author ?? "",
-      },
-      format: formats as FormatData[],
-    };
-
-    const sanitizedTitle = sanitizeFilename(title || "video");
-    const audioPath = path.join(TEMP_DIR, "source", `audio_${sanitizedTitle}_${Date.now()}.mp4`);
-    const videoPath = path.join(
-      TEMP_DIR,
-      "source",
-      `video_${sanitizedTitle}_${quality}_${Date.now()}.mp4`
-    );
-    const mergedName = `${videoData.video_details.id}_${quality}_${sanitizedTitle}`;
-    const mergedPath = path.join(TEMP_DIR, "cached", `${mergedName}.mp4`);
+    const canonicalUrl = canonicalYoutubeUrl(videoId);
     const cacheKey = `${videoId}:${quality}`;
 
-    let cacheHit = false;
-    const resolveFilePath = async (): Promise<string> => {
-      // Check DB cache first
-      const cached = await prisma.file.findFirst({ where: { video: { url }, quality } });
-      if (cached && fs.existsSync(cached.path)) {
-        log.info({ cacheKey, filePath: cached.path }, "Cache hit — serving existing file");
-        cacheHit = true;
-        return cached.path;
-      }
-      if (cached && !fs.existsSync(cached.path)) {
-        log.warn(
-          { cacheKey, filePath: cached.path },
-          "Stale DB cache entry — file missing on disk, re-downloading"
-        );
-      } else {
-        log.debug({ cacheKey }, "Cache miss — starting download + merge");
-      }
-
-      try {
-        await downloadStreamsToFiles(url, audioPath, videoPath, String(selectedFormat.itag));
-        await mergeAudioVideo(videoPath, audioPath, mergedPath, ffmpegPath, {
-          title,
-          url,
-          quality,
-        });
-      } catch (err) {
-        cleanFiles([videoPath, audioPath]);
-        throw err;
-      }
-      return mergedPath;
-    };
-
-    // Deduplicate concurrent requests for the same video+quality
+    // One shared resolver per video+quality, registered *before* any await, so a request
+    // can never miss the cache while another one is finishing the same download.
     let pending = _inFlight.get(cacheKey);
-    if (!pending) {
-      log.debug({ cacheKey }, "No in-flight download — starting new one");
-      pending = resolveFilePath().finally(() => _inFlight.delete(cacheKey));
-      _inFlight.set(cacheKey, pending);
+    if (pending) {
+      log.info({ cacheKey }, "Joining existing in-flight request");
     } else {
-      log.info({ cacheKey }, "Joining existing in-flight download");
+      pending = resolveVideoFile({ videoId, quality, canonicalUrl, cacheKey, ffmpegPath }).finally(
+        () => _inFlight.delete(cacheKey)
+      );
+      _inFlight.set(cacheKey, pending);
     }
 
     try {
-      const filePath = await pending;
-      const fileSizeBytes = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
-      const totalMs = Date.now() - requestStart;
-
-      log.info({ cacheKey, filePath, fileSizeBytes, totalMs, title }, "Sending video response");
-
-      void trackServer(
-        "download_completed",
-        {
-          source: "youtube",
-          format: "mp4",
-          title,
-          video_id: videoId,
-          quality,
-          cache_hit: cacheHit,
-          file_size_bytes: fileSizeBytes,
-          total_ms: totalMs,
-        },
-        {
-          url: "/api/download/video",
-          userAgent: request.headers.get("user-agent") ?? undefined,
-          language: request.headers.get("accept-language")?.split(",")[0] ?? undefined,
-        }
-      );
-
-      const stream = fs.createReadStream(filePath);
-
-      // biome-ignore lint/suspicious/noExplicitAny: Next.js stream cast
-      return new NextResponse(stream as any, {
-        headers: {
-          "Content-Type": "video/mp4",
-          "Content-Disposition": buildContentDisposition(title, "mp4"),
-        },
+      const result = await pending;
+      if (result.kind === "error") {
+        return new Response(result.body, { status: result.status });
+      }
+      return sendVideoFile(request, result.path, result.title, {
+        videoId,
+        quality,
+        cacheHit: result.cacheHit,
+        requestStart,
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
       log.error({ err, url, quality, videoId, totalMs }, "Video download failed");
       return new Response("An error occurred while processing", { status: 500 });
     }
+  });
+}
+
+type ResolveResult =
+  | { kind: "file"; path: string; title: string; cacheHit: boolean }
+  | { kind: "error"; status: number; body: string };
+
+/** File cache first (no YouTube call), then video info (memory/DB/YouTube), then download. */
+async function resolveVideoFile(opts: {
+  videoId: string;
+  quality: string;
+  canonicalUrl: string;
+  cacheKey: string;
+  ffmpegPath: string;
+}): Promise<ResolveResult> {
+  const { videoId, quality, canonicalUrl, cacheKey, ffmpegPath } = opts;
+  const log = getLog("video");
+
+  // ── Fast path: file already merged — serve it without calling YouTube ──
+  const cached = await prisma.file.findFirst({
+    where: { quality, video: { url: canonicalUrl } },
+    include: { video: { select: { title: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (cached && fs.existsSync(cached.path)) {
+    log.info({ cacheKey, filePath: cached.path }, "Cache hit — serving existing file");
+    return { kind: "file", path: cached.path, title: cached.video.title, cacheHit: true };
+  }
+  if (cached) {
+    log.warn(
+      { cacheKey, filePath: cached.path },
+      "Stale DB cache entry — file missing on disk, re-downloading"
+    );
+    await prisma.file.delete({ where: { id: cached.id } }).catch(() => {});
+  }
+
+  log.debug({ videoId }, "Cache miss — resolving info + formats");
+  let info: YoutubeVideoSummary;
+  try {
+    info = await getVideoSummary(videoId);
+  } catch (err) {
+    log.error({ err, videoId }, "Failed to fetch video info");
+    return { kind: "error", status: 500, body: "An error occurred while processing" };
+  }
+
+  const title = info.title || "Unknown title";
+  const formatMap = new Map<string, FormatData>();
+  for (const f of info.formats) {
+    if (!formatMap.has(f.qualityLabel)) formatMap.set(f.qualityLabel, f);
+    formatMap.set(String(f.itag), f);
+  }
+
+  const selectedFormat = formatMap.get(quality);
+  if (!selectedFormat) {
+    const available = Array.from(formatMap.keys()).join(", ");
+    log.warn({ quality, available, videoId }, "Requested quality not found in available formats");
+    return { kind: "error", status: 400, body: `Format not found. Available: ${available}` };
+  }
+
+  const mergedPath = path.join(
+    TEMP_DIR,
+    "cached",
+    `${videoId}_${quality}_${sanitizeFilename(title || "video")}.mp4`
+  );
+
+  log.debug(
+    { videoId, title, quality, itag: selectedFormat.itag, formatsCount: info.formats.length },
+    "Cache miss — starting download + merge"
+  );
+
+  await downloadAndMergeToFile(
+    canonicalUrl,
+    mergedPath,
+    String(selectedFormat.itag),
+    ffmpegPath,
+    path.join(TEMP_DIR, "source")
+  );
+  await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
+  return { kind: "file", path: mergedPath, title, cacheHit: false };
+}
+
+function sendVideoFile(
+  request: Request,
+  filePath: string,
+  title: string,
+  ctx: { videoId: string; quality: string; cacheHit: boolean; requestStart: number }
+): Response {
+  const log = getLog("video");
+  const fileSizeBytes = fs.statSync(filePath).size;
+  const totalMs = Date.now() - ctx.requestStart;
+
+  log.info(
+    { filePath, fileSizeBytes, totalMs, title, cacheHit: ctx.cacheHit },
+    "Sending video response"
+  );
+
+  void trackServer(
+    "download_completed",
+    {
+      source: "youtube",
+      format: "mp4",
+      title,
+      video_id: ctx.videoId,
+      quality: ctx.quality,
+      cache_hit: ctx.cacheHit,
+      file_size_bytes: fileSizeBytes,
+      total_ms: totalMs,
+    },
+    {
+      url: "/api/download/video",
+      userAgent: request.headers.get("user-agent") ?? undefined,
+      language: request.headers.get("accept-language")?.split(",")[0] ?? undefined,
+    }
+  );
+
+  return respondWithFile(request, {
+    path: filePath,
+    title: title,
+    ext: "mp4",
+    contentType: "video/mp4",
+    deleteAfter: false,
   });
 }

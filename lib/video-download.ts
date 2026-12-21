@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
+import path from "node:path";
 import { getLog } from "@/lib/request-context";
 import { getBgutilArgs } from "@/lib/ytdlp-bgutil";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
@@ -12,155 +13,142 @@ const YT_DLP_BASE = [
   "--no-check-certificates",
   "--no-warnings",
   "--no-playlist",
+  "--no-progress",
   "--max-filesize",
   MAX_FILESIZE,
   "--add-header",
   "referer:youtube.com",
   "--add-header",
   "user-agent:googlebot",
-  "-o",
-  "-",
 ];
 
-function waitForClose(stream: NodeJS.ReadableStream): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      stream.removeListener("end", onEnd);
-      stream.removeListener("close", onClose);
-      stream.removeListener("error", onError);
-    };
-    const onEnd = () => {
-      cleanup();
-      resolve();
-    };
-    const onClose = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = (err: Error) => {
-      cleanup();
-      reject(err);
-    };
-    stream.once("end", onEnd);
-    stream.once("close", onClose);
-    stream.once("error", onError);
-  });
+/** Video itag + best AAC audio, so the MP4 merge is a plain stream copy. */
+export function buildMergeFormat(formatItag: string): string {
+  return [`${formatItag}+ba[ext=m4a]`, `${formatItag}+ba[acodec^=mp4a]`, `${formatItag}+ba`].join(
+    "/"
+  );
 }
 
-/** Download audio and video streams in parallel to separate files. */
-export async function downloadStreamsToFiles(
+/** Removes `<base>*` leftovers (yt-dlp intermediates such as `.f137.mp4`, `.part`, `.temp`). */
+function removeLeftovers(dir: string, base: string): void {
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith(base)) fs.rmSync(path.join(dir, name), { force: true });
+    }
+  } catch {
+    // best effort
+  }
+}
+
+/**
+ * Downloads video + audio and merges them into `outPath` with a single yt-dlp
+ * process (one YouTube extraction instead of one per stream). Intermediate
+ * files live in `workDir`; the merged MP4 is moved to `outPath` only on success.
+ */
+export async function downloadAndMergeToFile(
   url: string,
-  audioPath: string,
-  videoPath: string,
-  formatItag: string
+  outPath: string,
+  formatItag: string,
+  ffmpegPath: string,
+  workDir: string
 ): Promise<void> {
   const log = getLog("video-download");
   const bin = getYtDlpBinaryPath();
 
-  log.info({ url, formatItag, maxFilesize: MAX_FILESIZE }, "Starting parallel yt-dlp download");
+  // Plain ASCII name without "%" — yt-dlp treats -o as an output template.
+  const base = `merge_${formatItag}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tmpOut = path.join(workDir, `${base}.mp4`);
+
+  log.info({ url, formatItag, maxFilesize: MAX_FILESIZE }, "Starting yt-dlp download + merge");
   const startTime = Date.now();
 
-  const cookiesArgs = getCookiesArgs();
-  const bgutilArgs = getBgutilArgs();
-  const audioProc = spawn(bin, [
-    ...YT_DLP_BASE,
-    ...cookiesArgs,
-    ...bgutilArgs,
-    "-f",
-    "ba[ext=m4a]/ba[acodec^=mp4a]/ba",
-    url,
-  ]);
-  const videoProc = spawn(bin, [
-    ...YT_DLP_BASE,
-    ...cookiesArgs,
-    ...bgutilArgs,
-    "-f",
-    formatItag,
-    url,
-  ]);
+  // Own process group (POSIX) so a timeout can stop yt-dlp *and* the ffmpeg merger it spawns.
+  const ownGroup = process.platform !== "win32";
+  const proc = spawn(
+    bin,
+    [
+      ...YT_DLP_BASE,
+      ...getCookiesArgs(),
+      ...getBgutilArgs(),
+      "-f",
+      buildMergeFormat(formatItag),
+      "--merge-output-format",
+      "mp4",
+      "--ffmpeg-location",
+      ffmpegPath,
+      "-o",
+      tmpOut,
+      url,
+    ],
+    { detached: ownGroup }
+  );
 
-  if (!audioProc.stdout || !videoProc.stdout) {
-    audioProc.kill();
-    videoProc.kill();
-    throw new Error("Failed to get process stdout");
-  }
-
-  const audioOut = audioProc.stdout;
-  const videoOut = videoProc.stdout;
-
-  // Capture stderr from both yt-dlp processes — previously discarded via .resume()
-  const collectStderr = (stream: NodeJS.ReadableStream, label: "audio" | "video") => {
-    const chunks: Buffer[] = [];
-    stream.on("data", (d: Buffer) => chunks.push(d));
-    stream.on("end", () => {
-      const raw = Buffer.concat(chunks).toString().trim();
-      if (!raw) return;
-      // yt-dlp writes normal progress info to stderr too — filter out harmless lines
-      const lines = raw
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("[download]") && !l.startsWith("[info]"));
-      for (const line of lines) {
-        if (line.includes("ERROR") || line.includes("error")) {
-          log.error({ stream: label, raw: line }, "yt-dlp error output");
-        } else {
-          log.warn({ stream: label, raw: line }, "yt-dlp stderr");
-        }
-      }
-    });
+  const killTree = () => {
+    try {
+      if (ownGroup && proc.pid) process.kill(-proc.pid, "SIGKILL");
+      else proc.kill("SIGKILL");
+    } catch {
+      // already gone
+    }
   };
 
-  if (audioProc.stderr) collectStderr(audioProc.stderr, "audio");
-  if (videoProc.stderr) collectStderr(videoProc.stderr, "video");
+  const stderrLines: string[] = [];
+  proc.stderr.on("data", (d: Buffer) => {
+    for (const line of d.toString().split("\n")) {
+      const l = line.trim();
+      if (l && !l.startsWith("[download]") && !l.startsWith("[info]")) stderrLines.push(l);
+    }
+    // keep memory bounded on chatty runs
+    if (stderrLines.length > 200) stderrLines.splice(0, stderrLines.length - 200);
+  });
+  proc.stdout.resume();
 
-  audioOut.pipe(fs.createWriteStream(audioPath));
-  videoOut.pipe(fs.createWriteStream(videoPath));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let timedOut = false;
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        log.error(
+          { url, formatItag, timeoutMs: DOWNLOAD_TIMEOUT_MS },
+          "yt-dlp download timed out — killing process group"
+        );
+        // Rejection happens on "close", once yt-dlp is gone, so cleanup doesn't race ffmpeg.
+        killTree();
+      }, DOWNLOAD_TIMEOUT_MS);
 
-  await new Promise<void>((resolve, reject) => {
-    let timedOut = false;
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      audioProc.kill();
-      videoProc.kill();
-      log.error(
-        { url, formatItag, timeoutMs: DOWNLOAD_TIMEOUT_MS },
-        "yt-dlp download timed out — processes killed"
-      );
-      reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
-    }, DOWNLOAD_TIMEOUT_MS);
-
-    Promise.all([waitForClose(audioOut), waitForClose(videoOut)])
-      .then(() => {
-        clearTimeout(timeout);
-        if (!timedOut) resolve();
-      })
-      .catch((err) => {
+      proc.on("error", (err) => {
         clearTimeout(timeout);
         reject(err);
       });
-  });
+      proc.on("close", (code) => {
+        clearTimeout(timeout);
+        for (const line of stderrLines) {
+          if (/error/i.test(line)) log.error({ raw: line }, "yt-dlp error output");
+          else log.warn({ raw: line }, "yt-dlp stderr");
+        }
+        if (timedOut) {
+          // SIGKILL on the group also reaches ffmpeg; this is a no-op if it already exited.
+          killTree();
+          reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
+        } else if (code !== 0) {
+          log.error({ exitCode: code, url, formatItag }, "yt-dlp exited with non-zero code");
+          reject(new Error(`yt-dlp exited with code ${code}`));
+        } else if (!fs.existsSync(tmpOut)) {
+          reject(new Error("yt-dlp finished but the merged file is missing"));
+        } else {
+          resolve();
+        }
+      });
+    });
 
-  if ((audioProc.exitCode ?? 0) !== 0) {
-    log.error(
-      { stream: "audio", exitCode: audioProc.exitCode, url },
-      "yt-dlp exited with non-zero code"
-    );
-    throw new Error(`yt-dlp audio exited with code ${audioProc.exitCode}`);
-  }
-  if ((videoProc.exitCode ?? 0) !== 0) {
-    log.error(
-      { stream: "video", exitCode: videoProc.exitCode, url, formatItag },
-      "yt-dlp exited with non-zero code"
-    );
-    throw new Error(`yt-dlp video exited with code ${videoProc.exitCode}`);
+    await fs.promises.rename(tmpOut, outPath);
+  } finally {
+    removeLeftovers(workDir, base);
   }
 
-  const durationMs = Date.now() - startTime;
-  // Measure sizes after pipes have closed
-  const audioSize = fs.existsSync(audioPath) ? fs.statSync(audioPath).size : 0;
-  const videoSize = fs.existsSync(videoPath) ? fs.statSync(videoPath).size : 0;
+  const size = fs.existsSync(outPath) ? fs.statSync(outPath).size : 0;
   log.info(
-    { url, formatItag, durationMs, audioSizeBytes: audioSize, videoSizeBytes: videoSize },
-    "yt-dlp parallel download complete"
+    { url, formatItag, durationMs: Date.now() - startTime, mergedSizeBytes: size },
+    "yt-dlp download + merge complete"
   );
 }
