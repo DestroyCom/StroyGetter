@@ -16,7 +16,7 @@ export const updates: UpdateEntry[] = [
   {
     slug: "youtube-downloads-are-back",
     title: "YouTube downloads are back on stroygetter.fr",
-    date: "2026-12-21",
+    date: "2026-12-22",
     description:
       "YouTube stopped answering our server for a while. Here is what happened, what we changed to bring downloads back, why there are now fair-use limits on the web version, and why the desktop app was never affected.",
     keywords: [
@@ -44,7 +44,7 @@ export const updates: UpdateEntry[] = [
       },
       {
         heading: "Fair-use limits on the web version",
-        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. If you do reach a limit, StroyGetter tells you clearly, explains when you can try again, and points you to the desktop app. Files served from the cache do not count toward your limit, and TikTok and Twitch downloads are not limited at all.",
+        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. YouTube downloads are also spaced out and handled a few at a time, so at busy moments you may wait a little longer than usual, or be asked to try again a minute later. If you do reach a limit, StroyGetter tells you clearly which one and points you to the desktop app. Files served from the cache do not count toward your limit, and TikTok and Twitch downloads are not limited at all.",
       },
       {
         heading: "StroyGetter Native: still zero restrictions",
