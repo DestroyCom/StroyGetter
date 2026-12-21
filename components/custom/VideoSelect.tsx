@@ -256,25 +256,24 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitch-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
       else apiUrl = `/api/download/tiktok-audio?url=${encoded}`;
 
-      const res = await fetch(apiUrl);
+      // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
+      // Errors still surface here as HTTP errors.
+      const res = await fetch(`${apiUrl}&prepare=1`);
       if (!res.ok) throw new Error("Download failed");
+      const { downloadUrl } = (await res.json()) as { downloadUrl?: string };
+      if (!downloadUrl) throw new Error("Download failed");
 
       setLoadProgress(100);
 
-      const ext = ["mp4", "tiktok-watermark", "tiktok-no-watermark", "twitch-video"].includes(fmt)
-        ? "mp4"
-        : fmt === "wav"
-          ? "wav"
-          : "mp3";
-      const disposition = res.headers.get("content-disposition");
-      const cdFilename = disposition?.match(/filename="([^"]+)"/)?.[1];
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      // Step 2: hand the file to the browser's download manager. It streams straight to
+      // disk with real progress, instead of buffering the whole file in memory as a Blob.
+      // The filename comes from the server's Content-Disposition header.
       const a = document.createElement("a");
-      a.href = url;
-      a.download = cdFilename ?? `${videoData.title}.${ext}`;
+      a.href = downloadUrl;
+      a.download = "";
+      document.body.appendChild(a);
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      a.remove();
 
       track("download_completed", {
         ...(videoId !== undefined && { video_id: videoId }),

@@ -5,30 +5,35 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildContentDisposition, cleanFiles } from "@/lib/route-utils";
 
 describe("buildContentDisposition", () => {
-  it("returns attachment header with encoded filename", () => {
-    const result = buildContentDisposition("My Video", "mp4");
-    expect(result).toBe(`attachment; filename="${encodeURIComponent("My Video")}.mp4"`);
+  it("returns an ASCII filename plus a UTF-8 filename*", () => {
+    expect(buildContentDisposition("My Video", "mp4")).toBe(
+      `attachment; filename="My_Video.mp4"; filename*=UTF-8''My%20Video.mp4`
+    );
   });
 
   it("strips combining diacritics (accents)", () => {
     const result = buildContentDisposition("Résumé naïf", "mp3");
-    expect(result).toContain("Resume%20naif");
+    expect(result).toContain('filename="Resume_naif.mp3"');
+    expect(result).toContain("filename*=UTF-8''Resume%20naif.mp3");
+  });
+
+  it("keeps non-Latin titles in filename* and falls back to the extension in filename", () => {
+    const result = buildContentDisposition("日本語", "mp4");
+    expect(result).toContain('filename="mp4.mp4"');
+    expect(result).toContain(`filename*=UTF-8''${encodeURIComponent("日本語.mp4")}`);
   });
 
   it("falls back to ext when title is empty", () => {
-    const result = buildContentDisposition("", "mp4");
-    expect(result).toBe(`attachment; filename="${encodeURIComponent("mp4")}.mp4"`);
+    expect(buildContentDisposition("", "mp4")).toBe(
+      `attachment; filename="mp4.mp4"; filename*=UTF-8''mp4.mp4`
+    );
   });
 
-  it("percent-encodes special chars — no literal spaces", () => {
-    const result = buildContentDisposition("A & B (feat. C)", "mp4");
-    // Extract the filename portion and verify no unencoded spaces
+  it("never lets quotes or separators break the header", () => {
+    const result = buildContentDisposition('A "B"; C/D (feat. E)', "mp4");
     const match = result.match(/filename="([^"]+)"/);
-    expect(match).toBeTruthy();
-    if (match) {
-      expect(match[1]).not.toContain(" "); // filename content should have no literal spaces
-    }
-    expect(result).toContain(".mp4");
+    expect(match?.[1]).toBe("A_B_C_D_(feat._E).mp4");
+    expect(result).not.toMatch(/filename\*=[^;]* /);
   });
 });
 

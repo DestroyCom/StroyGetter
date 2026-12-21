@@ -1,17 +1,17 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
 import { downloadAndConvertToMp3 } from "@/lib/audio-convert";
 import { embedId3Tags } from "@/lib/embed-id3";
+import { respondWithFile } from "@/lib/file-response";
 import { extractVideoId } from "@/lib/innertube";
 import { fetchLyrics } from "@/lib/lyrics";
 import { fetchSongMetadata } from "@/lib/metadata";
 import { deezerProvider } from "@/lib/metadata/providers/deezer";
 import { youtubeMusicProvider } from "@/lib/metadata/providers/youtube-music";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
-import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
+import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
@@ -267,9 +267,6 @@ export async function GET(request: Request) {
         "Library-ready audio complete — sending response"
       );
 
-      const stream = fs.createReadStream(mp3Path);
-      stream.on("close", () => cleanFiles([mp3Path]));
-
       const metadataSource = meta
         ? "primary"
         : ytMusicMeta
@@ -316,13 +313,12 @@ export async function GET(request: Request) {
         }
       );
 
-      // biome-ignore lint/suspicious/noExplicitAny: Next.js stream cast
-      return new NextResponse(stream as any, {
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Content-Length": String(fileSizeBytes),
-          "Content-Disposition": buildContentDisposition(songMeta.title, "mp3"),
-        },
+      return respondWithFile(request, {
+        path: mp3Path,
+        title: songMeta.title,
+        ext: "mp3",
+        contentType: "audio/mpeg",
+        deleteAfter: true,
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;

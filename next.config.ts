@@ -47,13 +47,19 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/(.*)",
+        // Pages only: API responses (downloads, errors, prepared links) must never be
+        // stored by a CDN / reverse proxy.
+        source: "/((?!api/).*)",
         headers: [
           {
             key: "Cache-Control",
             value: "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
           },
         ],
+      },
+      {
+        source: "/api/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
       },
     ];
   },
