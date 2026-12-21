@@ -4,6 +4,8 @@ import fs from "node:fs";
 import cron from "node-cron";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { TEMP_DIR } from "@/lib/route-utils";
+import { sweepOrphanFiles } from "@/lib/temp-sweep";
 
 const log = logger.child({ module: "cleanup" });
 
@@ -79,6 +81,20 @@ export const initializeCleanup = async () => {
         { err, durationMs: Date.now() - jobStart },
         "Cleanup job encountered a fatal error"
       );
+    }
+
+    try {
+      const known = await prisma.file.findMany({ select: { path: true } });
+      const swept = await sweepOrphanFiles({
+        tempDir: TEMP_DIR,
+        knownPaths: known.map((f) => f.path),
+        cachedMaxAgeMs: INTERVAL_DAYS * 24 * 60 * 60 * 1000,
+      });
+      if (swept.sourceDeleted || swept.cachedDeleted || swept.failed) {
+        log.info(swept, "Orphan temp files swept");
+      }
+    } catch (err) {
+      log.error({ err }, "Failed to sweep orphan temp files");
     }
 
     try {

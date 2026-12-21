@@ -2,12 +2,30 @@ import { trackServer } from "@/lib/analytics-server";
 import { isRateLimited } from "@/lib/rate-limiter";
 import { getLog, hashIp } from "./request-context";
 
+function trustedProxyCount(): number {
+  const n = Number.parseInt(process.env.TRUSTED_PROXY_COUNT ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Client IP used for rate limits and quotas.
+ * TRUSTED_PROXY_COUNT = 0 (default) keeps the first X-Forwarded-For entry, which a
+ * client can forge unless the reverse proxy overwrites the header. With N trusted
+ * proxies that append to the header, the Nth entry from the right is the address
+ * the outermost proxy saw, which a client cannot choose.
+ */
 export function getClientIp(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
-    request.headers.get("x-real-ip") ??
-    "unknown"
-  );
+  const forwarded = request.headers
+    .get("x-forwarded-for")
+    ?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (forwarded?.length) {
+    const hops = trustedProxyCount();
+    if (hops === 0) return forwarded[0];
+    return forwarded[Math.max(0, forwarded.length - hops)];
+  }
+  return request.headers.get("x-real-ip") ?? "unknown";
 }
 
 export function guardApiRequest(request: Request): Response | null {
