@@ -25,3 +25,37 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # ── Optional YouTube helpers (see docs/youtube-unblock.md) ──────────────────
+  # Start with: docker compose --profile youtube up -d
+  # then set in .env:
+  #   YOUTUBE_PROXY=http://warp:1080
+  #   BGUTIL_BASE_URL=http://bgutil:4416
+
+  # Cloudflare WARP egress: YouTube traffic leaves through Cloudflare's IPs
+  # instead of the flagged server IP. HTTP + SOCKS5 proxy on :1080, internal only.
+  warp:
+    image: caomingjun/warp
+    container_name: stroygetter-warp
+    profiles: [youtube]
+    restart: unless-stopped
+    device_cgroup_rules:
+      - "c 10:200 rwm"
+    cap_add:
+      - MKNOD
+      - AUDIT_WRITE
+      - NET_ADMIN
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv4.conf.all.src_valid_mark=1
+    environment:
+      - WARP_SLEEP=2
+    volumes:
+      - ./warp-data:/var/lib/cloudflare-warp
+
+  # PO token provider used by yt-dlp's bgutil plugin (already installed in the image).
+  bgutil:
+    image: brainicism/bgutil-ytdlp-pot-provider
+    container_name: stroygetter-bgutil
+    profiles: [youtube]
+    restart: unless-stopped

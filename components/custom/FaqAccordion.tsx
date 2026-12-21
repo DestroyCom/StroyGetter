@@ -42,7 +42,9 @@ export function FaqAccordion({ faqs, page }: Props) {
           <AccordionTrigger className="py-4 text-left text-[15px] font-semibold hover:no-underline">
             {item.q}
           </AccordionTrigger>
-          <AccordionContent className="pb-4 text-sm leading-[1.65] text-white/75">
+          {/* forceMount keeps closed answers in the HTML (hidden) so crawlers and
+              text-only readers see them; Radix sets `hidden` while closed. */}
+          <AccordionContent forceMount className="pb-4 text-sm leading-[1.65] text-white/75">
             {item.a}
           </AccordionContent>
         </AccordionItem>
