@@ -4,11 +4,12 @@ import { NextResponse } from "next/server";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
 import { type AudioOutputFormat, downloadAudioWithFfmpegTags } from "@/lib/audio-convert";
-import { extractVideoId, getInnertube } from "@/lib/innertube";
+import { extractVideoId } from "@/lib/innertube";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
 import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
+import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();
@@ -51,8 +52,13 @@ export async function GET(request: Request) {
     }
 
     log.debug({ videoId }, "Fetching innertube basicInfo");
-    const innertube = await getInnertube();
-    const info = (await innertube.getBasicInfo(videoId)).basic_info;
+    let info: Awaited<ReturnType<typeof getBasicInfo>>["basic_info"];
+    try {
+      info = (await getBasicInfo(videoId)).basic_info;
+    } catch (err) {
+      log.error({ err, videoId }, "Failed to fetch video info");
+      return new Response("An error occurred while processing", { status: 500 });
+    }
 
     const title = info.title ?? "Unknown title";
     const artist = info.author ?? "Unknown artist";
@@ -98,7 +104,7 @@ export async function GET(request: Request) {
 
     try {
       try {
-        await downloadAudioWithFfmpegTags(url, audioPath, ffmpegPath, {
+        await downloadAudioWithFfmpegTags(canonicalYoutubeUrl(videoId), audioPath, ffmpegPath, {
           format,
           thumbPath: hasThumb ? thumbPath : undefined,
           tags: {
@@ -148,6 +154,7 @@ export async function GET(request: Request) {
       return new NextResponse(stream as any, {
         headers: {
           "Content-Type": format === "wav" ? "audio/wav" : "audio/mpeg",
+          "Content-Length": String(fileSizeBytes),
           "Content-Disposition": buildContentDisposition(title, format),
         },
       });

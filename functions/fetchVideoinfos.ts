@@ -1,10 +1,11 @@
 "use server";
 
-import { extractVideoId, getInnertube } from "@/lib/innertube";
+import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
 import type { FormatData, VideoData } from "@/lib/types";
+import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
 import { getVideoFormats } from "@/lib/ytdlp-info";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
@@ -40,16 +41,11 @@ export const getVideoInfos = async (url: string) => {
   log.info({ videoId, url }, "Fetching video info");
   const startTime = Date.now();
 
-  const innertube = await getInnertube();
-
-  let basicInfo: Awaited<ReturnType<typeof innertube.getBasicInfo>>;
+  let basicInfo: Awaited<ReturnType<typeof getBasicInfo>>;
   let formats: Awaited<ReturnType<typeof getVideoFormats>>;
 
   try {
-    [basicInfo, formats] = await Promise.all([
-      innertube.getBasicInfo(videoId),
-      getVideoFormats(url),
-    ]);
+    [basicInfo, formats] = await Promise.all([getBasicInfo(videoId), getVideoFormats(videoId)]);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Failed to fetch video info";
     const ytErr = msg.match(/ERROR: \[youtube\] [^:]+: (.+)/)?.[1];
@@ -96,9 +92,13 @@ export const getVideoInfos = async (url: string) => {
 
   // Upsert video in DB for tracking (non-fatal if it fails)
   try {
-    const dbVideo = await prisma.video.findUnique({ where: { url } });
+    // Canonical URL so youtu.be / shorts / watch?v=…&t= links share one row (and one file cache)
+    const canonicalUrl = canonicalYoutubeUrl(videoId);
+    const dbVideo = await prisma.video.findUnique({ where: { url: canonicalUrl } });
     if (!dbVideo) {
-      await prisma.video.create({ data: { title: details.title ?? "Unknown", url } });
+      await prisma.video.create({
+        data: { title: details.title ?? "Unknown", url: canonicalUrl },
+      });
       log.debug({ videoId, title: details.title }, "Video record created in DB");
     } else {
       log.debug({ videoId }, "Video already exists in DB — skipping create");

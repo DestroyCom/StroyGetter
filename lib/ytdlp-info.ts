@@ -1,7 +1,5 @@
-import { selectYtDlpPath } from "@/lib/serverUtils";
 import type { FormatData } from "@/lib/types";
-import { getBgutilOpt } from "@/lib/ytdlp-bgutil";
-import { getCookiesOpt } from "@/lib/ytdlp-cookies";
+import { getYtDlpInfo, type YtDlpInfoJson } from "@/lib/youtube-info-cache";
 
 type RawFormat = {
   format_id: string;
@@ -11,20 +9,8 @@ type RawFormat = {
   acodec?: string;
 };
 
-export async function getVideoFormats(url: string): Promise<FormatData[]> {
-  const ytdl = selectYtDlpPath();
-
-  const info = await ytdl(url, {
-    dumpJson: true,
-    noWarnings: true,
-    noCheckCertificates: true,
-    noPlaylist: true,
-    format: "bestvideo*+bestaudio*/best*",
-    addHeader: ["referer:youtube.com", "user-agent:googlebot"],
-    ...getCookiesOpt(),
-    ...getBgutilOpt(),
-  });
-
+/** Keeps one H.264 video-only format per quality label, best first. */
+export function extractVideoFormats(info: YtDlpInfoJson): FormatData[] {
   const rawFormats = (info as { formats?: RawFormat[] }).formats ?? [];
 
   const seen = new Set<string>();
@@ -41,4 +27,8 @@ export async function getVideoFormats(url: string): Promise<FormatData[]> {
       }
       return acc;
     }, []);
+}
+
+export async function getVideoFormats(videoId: string): Promise<FormatData[]> {
+  return extractVideoFormats(await getYtDlpInfo(videoId));
 }
