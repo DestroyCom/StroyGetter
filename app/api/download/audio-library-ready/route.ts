@@ -16,6 +16,13 @@ import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
 import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
+import {
+  busyResponse,
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();
@@ -55,14 +62,19 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
+    const quota = consumeYoutubeQuota(ipHash);
+    if (!quota.ok) {
+      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "library-ready" });
+      return quotaDeniedResponse(quota);
+    }
+
     const mp3Path = path.join(TEMP_DIR, "source", `audio_library_${videoId}_${Date.now()}.mp3`);
 
     // The MP3 download doesn't depend on the song identity — start it right away so it
     // overlaps phases 1–2 (yt-dlp info, iTunes/Deezer lookups) instead of waiting for them.
-    const downloadPromise = downloadAndConvertToMp3(
-      canonicalYoutubeUrl(videoId),
-      mp3Path,
-      ffmpegPath
+    const downloadPromise = withYoutubeSlot(() =>
+      downloadAndConvertToMp3(canonicalYoutubeUrl(videoId), mp3Path, ffmpegPath)
     );
     downloadPromise.catch(() => {}); // awaited below; avoid an unhandled rejection meanwhile
 
@@ -323,6 +335,11 @@ export async function GET(request: Request) {
       // Let the early download finish (or fail) before removing its output
       await downloadPromise.catch(() => {});
       cleanFiles([mp3Path]);
+      quota.refund();
+      if (err instanceof YoutubeBusyError) {
+        log.warn({ videoId }, "YouTube download queue busy — request refused");
+        return busyResponse();
+      }
       log.error({ err, url, videoId, totalMs }, "Library-ready audio failed");
       return new Response("An error occurred while processing", { status: 500 });
     }

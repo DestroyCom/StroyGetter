@@ -20,3 +20,24 @@ EMAIL_PRIVACY=privacy@...            # Privacy contact email shown in legal page
 BANNER_TEXT=...                       # Optional. Non-empty string enables the news banner. Empty or unset = hidden.
 BANNER_HREF=/tiktok                   # Optional. Link for the banner (relative path or absolute URL). Omit for text-only.
 ```
+
+### YouTube download quotas
+
+Protect the server IP from being flagged by YouTube. Off unless `YOUTUBE_QUOTA_ENABLED=true`. Web only (the native app downloads from the user's own connection).
+
+```env
+YOUTUBE_QUOTA_ENABLED=true            # Turns quotas + the download queue on. Anything else = off.
+YOUTUBE_QUOTA_GLOBAL_PER_HOUR=60      # Max YouTube downloads per sliding hour, all users together. 0 = no limit.
+YOUTUBE_QUOTA_PER_IP_PER_DAY=10       # Max YouTube downloads per client IP per sliding 24 h. 0 = no limit.
+YOUTUBE_MAX_CONCURRENT=2              # Max yt-dlp jobs against YouTube at once; extra requests wait in a queue.
+YOUTUBE_DOWNLOAD_SPACING_MS=3000      # Pause between the end of a job and the start of the next.
+YOUTUBE_MAX_QUEUE=20                  # Requests waiting beyond this are refused (503, "busy").
+YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refused (503).
+```
+
+- Applies to `/api/download/video`, `/api/download/audio` (MP3/WAV) and `/api/download/audio-library-ready`.
+- Free: cache hits (MP4 already merged) and requests joining an in-flight download of the same file. TikTok/Twitch never count.
+- A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube).
+- Refusals return `429` (`reason: "personal" | "global"`) or `503` (`reason: "busy"`) with `Retry-After` and `{ error: "YOUTUBE_QUOTA", reason, retryAfterSec }`. The UI shows a message and a link to `/app`.
+- Counters live in memory: a container restart resets them.
+- Start low and raise slowly: YouTube does not publish its thresholds.

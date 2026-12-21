@@ -10,6 +10,13 @@ import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
+import {
+  busyResponse,
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();
@@ -51,11 +58,19 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
+    const quota = consumeYoutubeQuota(ipHash);
+    if (!quota.ok) {
+      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "audio" });
+      return quotaDeniedResponse(quota);
+    }
+
     log.debug({ videoId }, "Fetching innertube basicInfo");
     let info: Awaited<ReturnType<typeof getBasicInfo>>["basic_info"];
     try {
       info = (await getBasicInfo(videoId)).basic_info;
     } catch (err) {
+      quota.refund();
       log.error({ err, videoId }, "Failed to fetch video info");
       return new Response("An error occurred while processing", { status: 500 });
     }
@@ -104,17 +119,19 @@ export async function GET(request: Request) {
 
     try {
       try {
-        await downloadAudioWithFfmpegTags(canonicalYoutubeUrl(videoId), audioPath, ffmpegPath, {
-          format,
-          thumbPath: hasThumb ? thumbPath : undefined,
-          tags: {
-            title,
-            artist,
-            year: new Date().getFullYear().toString(),
-            genre: "Unknown",
-            album: title,
-          },
-        });
+        await withYoutubeSlot(() =>
+          downloadAudioWithFfmpegTags(canonicalYoutubeUrl(videoId), audioPath, ffmpegPath, {
+            format,
+            thumbPath: hasThumb ? thumbPath : undefined,
+            tags: {
+              title,
+              artist,
+              year: new Date().getFullYear().toString(),
+              genre: "Unknown",
+              album: title,
+            },
+          })
+        );
       } catch (err) {
         cleanFiles([audioPath]);
         throw err;
@@ -155,6 +172,11 @@ export async function GET(request: Request) {
         deleteAfter: true,
       });
     } catch (err) {
+      quota.refund();
+      if (err instanceof YoutubeBusyError) {
+        log.warn({ videoId }, "YouTube download queue busy — request refused");
+        return busyResponse();
+      }
       const totalMs = Date.now() - requestStart;
       log.error({ err, url, videoId, totalMs }, "Audio download failed");
       return new Response("An error occurred while processing", { status: 500 });

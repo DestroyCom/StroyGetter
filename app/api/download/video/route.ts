@@ -13,6 +13,13 @@ import { siteConfig } from "@/lib/site-config";
 import type { FormatData } from "@/lib/types";
 import { downloadAndMergeToFile } from "@/lib/video-download";
 import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
+import {
+  busyResponse,
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 import { getVideoFormats } from "@/lib/ytdlp-info";
 
 const _inFlight = new Map<string, Promise<string>>();
@@ -117,15 +124,26 @@ export async function GET(request: Request) {
     // Deduplicate concurrent requests for the same video+quality
     let pending = _inFlight.get(cacheKey);
     let title = "";
+    let refundQuota = () => {};
     if (pending) {
       log.info({ cacheKey }, "Joining existing in-flight download");
     } else {
+      // Only requests that really reach YouTube count against the quota
+      const quota = consumeYoutubeQuota(ipHash);
+      if (!quota.ok) {
+        log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+        void trackServer("youtube_quota_reached", { reason: quota.reason, route: "video" });
+        return quotaDeniedResponse(quota);
+      }
+      refundQuota = quota.refund;
+
       log.debug({ videoId }, "Cache miss — resolving info + formats (short-lived cache)");
       let basicInfo: Awaited<ReturnType<typeof getBasicInfo>>;
       let formats: FormatData[];
       try {
         [basicInfo, formats] = await Promise.all([getBasicInfo(videoId), getVideoFormats(videoId)]);
       } catch (err) {
+        refundQuota();
         log.error({ err, videoId }, "Failed to fetch video info");
         return new Response("An error occurred while processing", { status: 500 });
       }
@@ -140,6 +158,7 @@ export async function GET(request: Request) {
 
       const selectedFormat = formatMap.get(quality);
       if (!selectedFormat) {
+        refundQuota();
         log.warn(
           { quality, available: Array.from(formatMap.keys()).join(", "), videoId },
           "Requested quality not found in available formats"
@@ -166,12 +185,14 @@ export async function GET(request: Request) {
       pending =
         _inFlight.get(cacheKey) ??
         (async () => {
-          await downloadAndMergeToFile(
-            canonicalUrl,
-            mergedPath,
-            String(selectedFormat.itag),
-            ffmpegPath,
-            path.join(TEMP_DIR, "source")
+          await withYoutubeSlot(() =>
+            downloadAndMergeToFile(
+              canonicalUrl,
+              mergedPath,
+              String(selectedFormat.itag),
+              ffmpegPath,
+              path.join(TEMP_DIR, "source")
+            )
           );
           await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
           return mergedPath;
@@ -196,6 +217,11 @@ export async function GET(request: Request) {
         requestStart,
       });
     } catch (err) {
+      refundQuota();
+      if (err instanceof YoutubeBusyError) {
+        log.warn({ videoId, quality }, "YouTube download queue busy — request refused");
+        return busyResponse();
+      }
       const totalMs = Date.now() - requestStart;
       log.error({ err, url, quality, videoId, totalMs }, "Video download failed");
       return new Response("An error occurred while processing", { status: 500 });
