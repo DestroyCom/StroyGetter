@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { resetProxyHealth } from "@/lib/youtube-network";
 import { getBgutilArgs, getBgutilOpt } from "@/lib/ytdlp-bgutil";
 
 afterEach(() => {
   delete process.env.BGUTIL_BASE_URL;
   delete process.env.YOUTUBE_PROXY;
+  resetProxyHealth();
 });
 
 describe("getBgutilArgs", () => {

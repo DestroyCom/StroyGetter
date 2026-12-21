@@ -7,12 +7,26 @@ import {
   getYoutubeProxyUrl,
   getYoutubeYtDlpArgs,
   getYoutubeYtDlpOpt,
+  probeProxy,
+  resetProxyHealth,
+  setProxyHealth,
 } from "@/lib/youtube-network";
 
 afterEach(() => {
   delete process.env.YOUTUBE_PROXY;
+  delete process.env.YOUTUBE_PROXY_FALLBACK;
   delete process.env.YTDLP_FORCE_IPV4;
+  resetProxyHealth();
 });
+
+/** A local port with nothing listening on it. */
+async function closedPort(): Promise<number> {
+  const srv = net.createServer();
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const { port } = srv.address() as AddressInfo;
+  await new Promise<void>((r) => srv.close(() => r()));
+  return port;
+}
 
 describe("getYoutubeYtDlpArgs", () => {
   it("always enables the node JS runtime", () => {
@@ -89,5 +103,58 @@ describe("getYoutubeFetch", () => {
       proxy.close();
       target.close();
     }
+  });
+});
+
+describe("proxy fallback", () => {
+  it("probeProxy tells a listening port from a closed one", async () => {
+    const srv = net.createServer();
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const open = (srv.address() as AddressInfo).port;
+    try {
+      expect(await probeProxy(`http://127.0.0.1:${open}`)).toBe(true);
+      expect(await probeProxy(`http://127.0.0.1:${await closedPort()}`)).toBe(false);
+    } finally {
+      srv.close();
+    }
+  });
+
+  it("drops --proxy when the proxy is down", () => {
+    process.env.YOUTUBE_PROXY = "http://warp:1080";
+    setProxyHealth("http://warp:1080", false);
+    expect(getYoutubeYtDlpArgs()).toEqual(["--js-runtimes", "node"]);
+  });
+
+  it("keeps --proxy when fallback is disabled", () => {
+    process.env.YOUTUBE_PROXY = "http://warp:1080";
+    process.env.YOUTUBE_PROXY_FALLBACK = "false";
+    setProxyHealth("http://warp:1080", false);
+    expect(getYoutubeYtDlpArgs()).toContain("--proxy");
+  });
+
+  it("youtubei.js fetch retries directly when the proxy refuses connections", async () => {
+    const target = http.createServer((_req, res) => res.end("direct"));
+    await new Promise<void>((r) => target.listen(0, "127.0.0.1", r));
+    const targetPort = (target.address() as AddressInfo).port;
+    process.env.YOUTUBE_PROXY = `http://127.0.0.1:${await closedPort()}`;
+    try {
+      const proxiedFetch = getYoutubeFetch();
+      const res = await proxiedFetch?.(
+        new Request(`http://127.0.0.1:${targetPort}/youtubei/v1/player`),
+        { method: "POST", body: "{}" }
+      );
+      expect(await res?.text()).toBe("direct");
+      // Health is now marked down: yt-dlp calls skip the proxy too.
+      expect(getYoutubeYtDlpArgs()).not.toContain("--proxy");
+    } finally {
+      target.close();
+    }
+  });
+
+  it("youtubei.js fetch fails when fallback is disabled", async () => {
+    process.env.YOUTUBE_PROXY = `http://127.0.0.1:${await closedPort()}`;
+    process.env.YOUTUBE_PROXY_FALLBACK = "false";
+    const proxiedFetch = getYoutubeFetch();
+    await expect(proxiedFetch?.(new Request("http://127.0.0.1:9/x"))).rejects.toThrow();
   });
 });
