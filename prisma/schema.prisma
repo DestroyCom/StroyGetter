@@ -11,10 +11,14 @@ model Video {
   title          String
   url            String   @unique
   availableFiles File[]   
+  /// Cached YouTube metadata (JSON, see lib/youtube-info-cache.ts) — avoids asking YouTube again
+  infoJson       String?
+  infoFetchedAt  DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@index([createdAt])
+  @@index([infoFetchedAt])
 }
 
 model File {
