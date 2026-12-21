@@ -7,7 +7,9 @@ let _bin: string | null = null;
 export function getGalleryDlBinaryPath(): string {
   if (_bin) return _bin;
 
-  const candidates = [path.join(process.cwd(), ".next/server/bin/gallery-dl")];
+  const candidates = [
+    path.join(/*turbopackIgnore: true*/ process.cwd(), ".next/server/bin/gallery-dl"),
+  ];
   _bin = candidates.find((p) => fs.existsSync(p)) ?? null;
 
   if (!_bin) {

@@ -6,7 +6,6 @@ mkdir -p /temp/stroygetter/database /temp/stroygetter/source /temp/stroygetter/c
 chown -R nextjs:nodejs /temp/stroygetter
 
 cd /migrate
-chown -R nextjs:nodejs /migrate
 
 if ! su-exec nextjs node_modules/.bin/prisma migrate deploy; then
   echo "Deploy failed — resolving failed migrations..."
