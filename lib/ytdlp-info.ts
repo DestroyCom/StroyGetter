@@ -1,5 +1,5 @@
 import type { FormatData } from "@/lib/types";
-import { getYtDlpInfo, type YtDlpInfoJson } from "@/lib/youtube-info-cache";
+import type { YtDlpInfoJson } from "@/lib/youtube-info-cache";
 
 type RawFormat = {
   format_id: string;
@@ -27,8 +27,4 @@ export function extractVideoFormats(info: YtDlpInfoJson): FormatData[] {
       }
       return acc;
     }, []);
-}
-
-export async function getVideoFormats(videoId: string): Promise<FormatData[]> {
-  return extractVideoFormats(await getYtDlpInfo(videoId));
 }

@@ -12,8 +12,8 @@ import { sanitizeFilename } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
 import type { FormatData } from "@/lib/types";
 import { downloadAndMergeToFile } from "@/lib/video-download";
-import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
-import { getVideoFormats } from "@/lib/ytdlp-info";
+import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 const _inFlight = new Map<string, Promise<{ path: string; title: string }>>();
 
@@ -121,16 +121,16 @@ export async function GET(request: Request) {
       log.info({ cacheKey }, "Joining existing in-flight download");
     } else {
       log.debug({ videoId }, "Cache miss — resolving info + formats (short-lived cache)");
-      let basicInfo: Awaited<ReturnType<typeof getBasicInfo>>;
-      let formats: FormatData[];
+      let info: YoutubeVideoSummary;
       try {
-        [basicInfo, formats] = await Promise.all([getBasicInfo(videoId), getVideoFormats(videoId)]);
+        info = await getVideoSummary(videoId);
       } catch (err) {
         log.error({ err, videoId }, "Failed to fetch video info");
         return new Response("An error occurred while processing", { status: 500 });
       }
 
-      title = basicInfo.basic_info.title ?? "Unknown title";
+      title = info.title || "Unknown title";
+      const formats = info.formats;
 
       const formatMap = new Map<string, FormatData>();
       for (const f of formats) {

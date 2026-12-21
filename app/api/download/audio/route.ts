@@ -9,7 +9,8 @@ import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/requ
 import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
-import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
+import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();
@@ -51,25 +52,24 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
-    log.debug({ videoId }, "Fetching innertube basicInfo");
-    let info: Awaited<ReturnType<typeof getBasicInfo>>["basic_info"];
+    let info: YoutubeVideoSummary;
     try {
-      info = (await getBasicInfo(videoId)).basic_info;
+      info = await getVideoSummary(videoId);
     } catch (err) {
       log.error({ err, videoId }, "Failed to fetch video info");
       return new Response("An error occurred while processing", { status: 500 });
     }
 
-    const title = info.title ?? "Unknown title";
-    const artist = info.author ?? "Unknown artist";
-    const durationSec = info.duration ?? 0;
+    const title = info.title || "Unknown title";
+    const artist = info.author || "Unknown artist";
+    const durationSec = info.duration;
 
     log.debug({ videoId, title, artist, durationSec }, "Video info resolved");
 
-    const thumbnails = info.thumbnail ?? [];
-    const bestThumb = thumbnails.reduce(
-      (best, t) => ((t.width ?? 0) > (best.width ?? 0) ? t : best),
-      thumbnails[0] ?? { url: "" }
+    // Widest thumbnail = best cover art
+    const bestThumb = info.thumbnails.reduce<(typeof info.thumbnails)[number] | undefined>(
+      (best, t) => (!best || (t.width ?? 0) > (best.width ?? 0) ? t : best),
+      undefined
     );
 
     const thumbPath = path.join(TEMP_DIR, "source", `thumb_${videoId}.jpg`);
