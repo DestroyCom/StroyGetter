@@ -12,7 +12,7 @@ Live at [stroygetter.fr](https://stroygetter.fr).
 
 1. User pastes a YouTube URL on the home page
 2. `youtubei.js` fetches video metadata and available formats
-3. User picks a quality (or audio-only MP3)
+3. User picks a quality (or audio-only MP3 / WAV)
 4. The server downloads audio and video streams in parallel via `yt-dlp`, then merges them with FFmpeg using a lossless remux (`-c:v copy -c:a copy`)
 5. The merged file is cached in SQLite — repeat requests for the same URL + quality are served instantly from disk
 
@@ -35,7 +35,7 @@ Live at [stroygetter.fr](https://stroygetter.fr).
 app/
   page.tsx                      # Home — URL input
   fetch/page.tsx                # Quality picker after URL submitted
-  api/video-converter/route.ts  # GET: download, merge, stream, cache
+  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch)
 components/custom/              # GetterInput, VideoSelect, VideoLoading
 functions/                      # Server actions (fetchVideoinfos, getYoutubeUrl)
 lib/
