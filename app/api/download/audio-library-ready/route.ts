@@ -15,7 +15,8 @@ import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
-import { canonicalYoutubeUrl, getBasicInfo } from "@/lib/youtube-info-cache";
+import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import { getVideoSummary } from "@/lib/youtube-video-info";
 import {
   busyResponse,
   consumeYoutubeQuota,
@@ -81,16 +82,16 @@ export async function GET(request: Request) {
     try {
       // ── Phase 1: Song matching ────────────────────────────────────────────────
       log.debug({ videoId }, "Phase 1 — fetching innertube info + yt-dlp full info");
-      const [innertubeInfo, fullInfo] = await Promise.all([
-        getBasicInfo(videoId),
+      const [videoInfo, fullInfo] = await Promise.all([
+        getVideoSummary(videoId),
         getYtDlpFullInfo(videoId),
       ]);
 
-      const basicDetails = innertubeInfo.basic_info;
+      const basicDetails = videoInfo;
       const match = matchSong(
         fullInfo,
-        basicDetails.title ?? "Unknown title",
-        basicDetails.author ?? "Unknown artist"
+        basicDetails.title || "Unknown title",
+        basicDetails.author || "Unknown artist"
       );
 
       log.info(
@@ -125,7 +126,7 @@ export async function GET(request: Request) {
           "Phase 2 — resolving canonical identity via iTunes+Deezer"
         );
         const resolved = await resolveCanonicalIdentity(
-          basicDetails.title ?? match.title,
+          basicDetails.title || match.title,
           match.artist
         );
         canonical = resolved ?? { artist: match.artist, title: match.title };
@@ -219,8 +220,9 @@ export async function GET(request: Request) {
       );
 
       // ── Phase 4: ID3 embedding ────────────────────────────────────────────
-      const ytThumbnail = basicDetails.thumbnail?.sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]
-        ?.url;
+      const ytThumbnail = [...basicDetails.thumbnails].sort(
+        (a, b) => (b.width ?? 0) - (a.width ?? 0)
+      )[0]?.url;
 
       const songMeta = {
         title: meta?.title ?? canonical.title,

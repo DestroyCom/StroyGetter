@@ -12,6 +12,7 @@ BGUTIL_BASE_URL=http://bgutil:4416   # Optional. bgutil PO token provider server
 YOUTUBE_PROXY=http://warp:1080        # Optional. Proxy for all YouTube traffic (yt-dlp + youtubei.js). http(s):// or socks5://.
 YOUTUBE_PROXY_FALLBACK=true           # Optional. When the proxy is unreachable, go out through the server IP (default). "false" = fail instead.
 YTDLP_FORCE_IPV4=true                 # Optional. Pass --force-ipv4 to YouTube yt-dlp calls (avoids a flagged IPv6 /64).
+YOUTUBE_INFO_TTL_HOURS=24             # Optional. How long YouTube video info (title, thumbnails, format list) is reused from SQLite before asking YouTube again (default: 24, 0 = memory cache only).
 LOG_LEVEL=info                        # Pino log level: trace|debug|info|warn|error|fatal (default: debug dev, info prod)
 SITE_URL=https://stroygetter.fr       # Canonical base URL — sitemap, robots.txt, OpenGraph, JSON-LD (default: stroygetter.fr)
 GOOGLE_SITE_VERIFICATION=<token>      # Google Search Console verification token

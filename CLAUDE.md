@@ -37,7 +37,9 @@ pnpm test:watch      # Watch mode
 
 **Temp directory structure**: Dev uses `./temp/{source,cached}`, production uses `/temp/stroygetter/{source,cached}`. Created automatically on first request via `initializeConf()`.
 
-**File caching**: Merged MP4s are stored in `temp/cached/` and indexed in the `File` table by URL+quality. Repeat requests for the same URL+quality are served from cache without re-downloading.
+**File caching**: Merged MP4s are stored in `temp/cached/` and indexed in the `File` table by canonical URL (`https://www.youtube.com/watch?v=ID`) + quality. Cache hits are served before any YouTube call.
+
+**Video info caching**: `lib/youtube-video-info.ts` → `getVideoSummary(videoId)` reads memory (10 min) → `Video.infoJson` in SQLite (`YOUTUBE_INFO_TTL_HOURS`, default 24 h) → YouTube (innertube + `yt-dlp -J`, shared and deduped by `lib/youtube-info-cache.ts`). Only stable data is stored: stream URLs expire, so a download not in the file cache still runs its own yt-dlp extraction.
 
 **YouTube quotas** (web only, on by default, `YOUTUBE_QUOTA_ENABLED=false` to disable): `lib/youtube-quota.ts`. `consumeYoutubeQuota(ipHash)` before any YouTube call that isn't a cache hit, `withYoutubeSlot()` around the yt-dlp job (concurrency queue). Env vars in [docs/env-vars.md](docs/env-vars.md).
 
