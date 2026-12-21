@@ -79,6 +79,15 @@ export const initializeCleanup = async () => {
         { err, durationMs: Date.now() - jobStart },
         "Cleanup job encountered a fatal error"
       );
+    }
+
+    try {
+      // Lazy import: youtube-video-info → serverUtils → this file would be a cycle
+      const { clearExpiredVideoInfo } = await import("@/lib/youtube-video-info");
+      const cleared = await clearExpiredVideoInfo();
+      if (cleared) log.info({ cleared }, "Expired YouTube video info cleared");
+    } catch (err) {
+      log.error({ err }, "Failed to clear expired YouTube video info");
     } finally {
       log.info(
         {

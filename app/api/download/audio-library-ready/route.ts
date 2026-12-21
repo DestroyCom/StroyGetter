@@ -5,7 +5,7 @@ import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
 import { downloadAndConvertToMp3 } from "@/lib/audio-convert";
 import { embedId3Tags } from "@/lib/embed-id3";
-import { extractVideoId, getInnertube } from "@/lib/innertube";
+import { extractVideoId } from "@/lib/innertube";
 import { fetchLyrics } from "@/lib/lyrics";
 import { fetchSongMetadata } from "@/lib/metadata";
 import { deezerProvider } from "@/lib/metadata/providers/deezer";
@@ -15,6 +15,8 @@ import { buildContentDisposition, cleanFiles, TEMP_DIR } from "@/lib/route-utils
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
+import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import { getVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();
@@ -55,72 +57,80 @@ export async function GET(request: Request) {
     }
 
     const mp3Path = path.join(TEMP_DIR, "source", `audio_library_${videoId}_${Date.now()}.mp3`);
-    const innertube = await getInnertube();
 
-    // ── Phase 1: Song matching ────────────────────────────────────────────────
-    log.debug({ videoId }, "Phase 1 — fetching innertube info + yt-dlp full info");
-    const [innertubeInfo, fullInfo] = await Promise.all([
-      innertube.getBasicInfo(videoId),
-      getYtDlpFullInfo(url),
-    ]);
-
-    const basicDetails = innertubeInfo.basic_info;
-    const match = matchSong(
-      fullInfo,
-      basicDetails.title ?? "Unknown title",
-      basicDetails.author ?? "Unknown artist"
+    // The MP3 download doesn't depend on the song identity — start it right away so it
+    // overlaps phases 1–2 (yt-dlp info, iTunes/Deezer lookups) instead of waiting for them.
+    const downloadPromise = downloadAndConvertToMp3(
+      canonicalYoutubeUrl(videoId),
+      mp3Path,
+      ffmpegPath
     );
-
-    log.info(
-      {
-        videoId,
-        matchArtist: match.artist,
-        matchTitle: match.title,
-        hasNativeYtdlpMeta: !!(fullInfo.track && fullInfo.artist),
-      },
-      "Phase 1 — song match result"
-    );
-
-    // ── Phase 2: Canonical identity ───────────────────────────────────────────
-    const hasNativeMetadata = !!(fullInfo.track && fullInfo.artist);
-    let canonical: {
-      artist: string;
-      title: string;
-      album?: string;
-      year?: number;
-      trackNumber?: number;
-      genre?: string;
-      coverUrl?: string;
-      label?: string;
-    };
-
-    if (hasNativeMetadata) {
-      canonical = { artist: match.artist, title: match.title };
-      log.debug({ videoId }, "Phase 2 — skipped (native yt-dlp metadata available)");
-    } else {
-      log.debug(
-        { videoId, rawTitle: basicDetails.title, rawArtist: match.artist },
-        "Phase 2 — resolving canonical identity via iTunes+Deezer"
-      );
-      const resolved = await resolveCanonicalIdentity(
-        basicDetails.title ?? match.title,
-        match.artist
-      );
-      canonical = resolved ?? { artist: match.artist, title: match.title };
-      if (resolved) {
-        log.info(
-          { videoId, canonicalArtist: canonical.artist, canonicalTitle: canonical.title },
-          "Phase 2 — canonical identity resolved"
-        );
-      } else {
-        log.warn(
-          { videoId, rawArtist: match.artist, rawTitle: match.title },
-          "Phase 2 — canonical identity not resolved, using raw match"
-        );
-      }
-    }
+    downloadPromise.catch(() => {}); // awaited below; avoid an unhandled rejection meanwhile
 
     try {
+      // ── Phase 1: Song matching ────────────────────────────────────────────────
+      log.debug({ videoId }, "Phase 1 — fetching innertube info + yt-dlp full info");
+      const [videoInfo, fullInfo] = await Promise.all([
+        getVideoSummary(videoId),
+        getYtDlpFullInfo(videoId),
+      ]);
+
+      const basicDetails = videoInfo;
+      const match = matchSong(
+        fullInfo,
+        basicDetails.title || "Unknown title",
+        basicDetails.author || "Unknown artist"
+      );
+
+      log.info(
+        {
+          videoId,
+          matchArtist: match.artist,
+          matchTitle: match.title,
+          hasNativeYtdlpMeta: !!(fullInfo.track && fullInfo.artist),
+        },
+        "Phase 1 — song match result"
+      );
+
+      // ── Phase 2: Canonical identity ───────────────────────────────────────────
+      const hasNativeMetadata = !!(fullInfo.track && fullInfo.artist);
+      let canonical: {
+        artist: string;
+        title: string;
+        album?: string;
+        year?: number;
+        trackNumber?: number;
+        genre?: string;
+        coverUrl?: string;
+        label?: string;
+      };
+
+      if (hasNativeMetadata) {
+        canonical = { artist: match.artist, title: match.title };
+        log.debug({ videoId }, "Phase 2 — skipped (native yt-dlp metadata available)");
+      } else {
+        log.debug(
+          { videoId, rawTitle: basicDetails.title, rawArtist: match.artist },
+          "Phase 2 — resolving canonical identity via iTunes+Deezer"
+        );
+        const resolved = await resolveCanonicalIdentity(
+          basicDetails.title || match.title,
+          match.artist
+        );
+        canonical = resolved ?? { artist: match.artist, title: match.title };
+        if (resolved) {
+          log.info(
+            { videoId, canonicalArtist: canonical.artist, canonicalTitle: canonical.title },
+            "Phase 2 — canonical identity resolved"
+          );
+        } else {
+          log.warn(
+            { videoId, rawArtist: match.artist, rawTitle: match.title },
+            "Phase 2 — canonical identity not resolved, using raw match"
+          );
+        }
+      }
+
       // ── Phase 3: Parallel metadata + download ─────────────────────────────
       log.debug(
         { videoId, artist: canonical.artist, title: canonical.title },
@@ -182,7 +192,7 @@ export async function GET(request: Request) {
               return null;
             }),
         ]),
-        downloadAndConvertToMp3(url, mp3Path, ffmpegPath),
+        downloadPromise,
       ]);
 
       log.info(
@@ -198,8 +208,9 @@ export async function GET(request: Request) {
       );
 
       // ── Phase 4: ID3 embedding ────────────────────────────────────────────
-      const ytThumbnail = basicDetails.thumbnail?.sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]
-        ?.url;
+      const ytThumbnail = [...basicDetails.thumbnails].sort(
+        (a, b) => (b.width ?? 0) - (a.width ?? 0)
+      )[0]?.url;
 
       const songMeta = {
         title: meta?.title ?? canonical.title,
@@ -309,13 +320,19 @@ export async function GET(request: Request) {
       return new NextResponse(stream as any, {
         headers: {
           "Content-Type": "audio/mpeg",
+          "Content-Length": String(fileSizeBytes),
           "Content-Disposition": buildContentDisposition(songMeta.title, "mp3"),
         },
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
-      cleanFiles([mp3Path]);
-      log.error({ err, url, videoId, canonical, totalMs }, "Library-ready audio failed");
+      // Answer now; remove the early download's output once it has settled
+      // (it is bounded by the conversion timeout in lib/audio-convert.ts).
+      void downloadPromise
+        .catch(() => {})
+        .then(() => cleanFiles([mp3Path]))
+        .catch((cleanupErr) => log.warn({ err: cleanupErr, mp3Path }, "Cleanup failed"));
+      log.error({ err, url, videoId, totalMs }, "Library-ready audio failed");
       return new Response("An error occurred while processing", { status: 500 });
     }
   });
