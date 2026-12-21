@@ -10,6 +10,7 @@ Next.js 16 video downloader (YouTube + TikTok). Downloads streams via yt-dlp, me
 | [Environment Variables](docs/env-vars.md) | Configuration docker-compose / runtime |
 | [i18n Guide](docs/i18n-guide.md)          | Ajouter une nouvelle locale            |
 | [Deployment](docs/deployment.md)          | Release pipeline, Docker, CI           |
+| [YouTube unblock](docs/youtube-unblock.md) | Bot wall YouTube, proxy, WARP, PO token |
 
 ## Commands
 
