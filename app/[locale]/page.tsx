@@ -1,5 +1,14 @@
 import { SiGithub } from "@icons-pack/react-simple-icons";
-import { Check, Disc3, Download, Film, Link as LinkIcon, Music, Scale } from "lucide-react";
+import {
+  AudioWaveform,
+  Check,
+  Disc3,
+  Download,
+  Film,
+  Link as LinkIcon,
+  Music,
+  Scale,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Fragment, Suspense } from "react";
@@ -89,6 +98,16 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       features: [t("formatMp3Feature1"), t("formatMp3Feature2")],
       featured: false,
       badge: undefined,
+    },
+    {
+      Icon: AudioWaveform,
+      title: t("formatWavTitle"),
+      meta: t("formatWavMeta"),
+      desc: t("formatWavDesc"),
+      features: [t("formatWavFeature1"), t("formatWavFeature2")],
+      featured: false,
+      badge: undefined,
+      learnMore: { href: "/youtube-to-wav" as const, label: t("formatWavLearnMore") },
     },
     ...(siteConfig.enableTiktok
       ? [

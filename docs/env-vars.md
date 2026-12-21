@@ -8,6 +8,10 @@ CLEANUP_INTERVAL=7                    # Days before file expiry (default: 7 prod
 CRON=0 0 * * *                        # Cleanup schedule (default: daily prod, every min dev)
 MAX_FILESIZE=8G                       # Max size per yt-dlp stream (default: 8G). Passed as --max-filesize to yt-dlp.
 COOKIES_PATH=/run/secrets/cookies.txt # Optional. Netscape-format cookies file for age-restricted videos. Mount via Docker secret/volume.
+BGUTIL_BASE_URL=http://bgutil:4416   # Optional. bgutil PO token provider server (YouTube). See docs/youtube-unblock.md.
+YOUTUBE_PROXY=http://warp:1080        # Optional. Proxy for all YouTube traffic (yt-dlp + youtubei.js). http(s):// or socks5://.
+YOUTUBE_PROXY_FALLBACK=true           # Optional. When the proxy is unreachable, go out through the server IP (default). "false" = fail instead.
+YTDLP_FORCE_IPV4=true                 # Optional. Pass --force-ipv4 to YouTube yt-dlp calls (avoids a flagged IPv6 /64).
 LOG_LEVEL=info                        # Pino log level: trace|debug|info|warn|error|fatal (default: debug dev, info prod)
 SITE_URL=https://stroygetter.fr       # Canonical base URL — sitemap, robots.txt, OpenGraph, JSON-LD (default: stroygetter.fr)
 GOOGLE_SITE_VERIFICATION=<token>      # Google Search Console verification token
