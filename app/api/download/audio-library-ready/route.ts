@@ -336,7 +336,10 @@ export async function GET(request: Request) {
       const totalMs = Date.now() - requestStart;
       // Answer now; remove the early download's output once it has settled
       // (it is bounded by the conversion timeout in lib/audio-convert.ts).
-      void downloadPromise.catch(() => {}).then(() => cleanFiles([mp3Path]));
+      void downloadPromise
+        .catch(() => {})
+        .then(() => cleanFiles([mp3Path]))
+        .catch((cleanupErr) => log.warn({ err: cleanupErr, mp3Path }, "Cleanup failed"));
       quota.refund();
       if (err instanceof YoutubeBusyError) {
         log.warn({ videoId }, "YouTube download queue busy — request refused");
