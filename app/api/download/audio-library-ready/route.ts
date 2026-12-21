@@ -16,7 +16,6 @@ import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
-import { getVideoSummary } from "@/lib/youtube-video-info";
 import {
   busyResponse,
   consumeYoutubeQuota,
@@ -24,6 +23,7 @@ import {
   withYoutubeSlot,
   YoutubeBusyError,
 } from "@/lib/youtube-quota";
+import { getVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();

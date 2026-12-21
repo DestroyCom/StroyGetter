@@ -10,7 +10,6 @@ import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
-import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import {
   busyResponse,
   consumeYoutubeQuota,
@@ -18,6 +17,7 @@ import {
   withYoutubeSlot,
   YoutubeBusyError,
 } from "@/lib/youtube-quota";
+import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
   const reqId = generateReqId();

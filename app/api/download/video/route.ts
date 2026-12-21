@@ -13,7 +13,6 @@ import { siteConfig } from "@/lib/site-config";
 import type { FormatData } from "@/lib/types";
 import { downloadAndMergeToFile } from "@/lib/video-download";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
-import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import {
   busyResponse,
   consumeYoutubeQuota,
@@ -21,6 +20,7 @@ import {
   withYoutubeSlot,
   YoutubeBusyError,
 } from "@/lib/youtube-quota";
+import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 const _inFlight = new Map<string, Promise<{ path: string; title: string }>>();
 
