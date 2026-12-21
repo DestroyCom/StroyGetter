@@ -36,9 +36,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static     ./.next/static
 
 # ── yt-dlp ───────────────────────────────────────────────────────────────────
+# [default] pulls yt-dlp-ejs: the YouTube challenge solver scripts, run with
+# the image's Node (--js-runtimes node, see lib/youtube-network.ts).
 COPY .ytdlp-version .ytdlp-version
 RUN YTDLP_VERSION=$(cat .ytdlp-version | tr -d '[:space:]') && \
-    pip3 install --no-cache-dir --break-system-packages "yt-dlp==${YTDLP_VERSION}" && \
+    pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]==${YTDLP_VERSION}" && \
     mkdir -p node_modules/youtube-dl-exec/bin && \
     cp "$(which yt-dlp)" node_modules/youtube-dl-exec/bin/yt-dlp && \
     chown nextjs:nodejs node_modules/youtube-dl-exec/bin/yt-dlp && \

@@ -3,6 +3,7 @@ import { searchItunesByQuery } from "@/lib/metadata/providers/itunes";
 import type { SongMetadata } from "@/lib/metadata/types";
 import { selectYtDlpPath } from "@/lib/serverUtils";
 import { getBgutilOpt } from "@/lib/ytdlp-bgutil";
+import { getCookiesOpt } from "@/lib/ytdlp-cookies";
 
 type SubMap = Record<string, Array<{ ext: string; url: string }>>;
 
@@ -34,6 +35,7 @@ export async function getYtDlpFullInfo(url: string): Promise<YtDlpFullInfo> {
     noWarnings: true,
     noCheckCertificates: true,
     addHeader: ["referer:youtube.com", "user-agent:googlebot"],
+    ...getCookiesOpt(),
     ...getBgutilOpt(),
   });
   return info as unknown as YtDlpFullInfo;
