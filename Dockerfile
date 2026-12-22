@@ -20,6 +20,18 @@ COPY . .
 RUN pnpm prisma generate
 RUN pnpm run build
 
+# ── migrator ─────────────────────────────────────────────────────────────────
+# Only what `prisma migrate deploy` needs (prisma CLI + dotenv for
+# prisma.config.ts), at the exact versions of the lockfile. Copying the full
+# node_modules (~1 GB with next/swc, biome, ffmpeg-static…) is not needed.
+FROM deps AS migrator
+WORKDIR /migrate
+RUN PRISMA_VERSION=$(node -p "require('/app/node_modules/prisma/package.json').version") && \
+    DOTENV_VERSION=$(node -p "require('/app/node_modules/dotenv/package.json').version") && \
+    echo '{"private":true}' > package.json && \
+    npm install --omit=dev --no-audit --no-fund --no-package-lock \
+      "prisma@${PRISMA_VERSION}" "dotenv@${DOTENV_VERSION}"
+
 # ── runner ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine3.21 AS runner
 WORKDIR /app
@@ -31,9 +43,11 @@ ENV HOSTNAME="0.0.0.0"
 RUN apk add --no-cache ffmpeg python3 py3-pip su-exec nodejs
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
 
-# Next.js standalone + static assets
+# Next.js standalone + static assets. public/ is not part of the standalone
+# output since tracing is scoped (no more whole-project trace).
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static     ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public           ./public
 
 # ── yt-dlp ───────────────────────────────────────────────────────────────────
 # [default] pulls yt-dlp-ejs: the YouTube challenge solver scripts, run with
@@ -109,10 +123,11 @@ COPY --from=builder --chown=nextjs:nodejs \
     /app/node_modules/.pnpm/process-warning@5.0.0/node_modules/process-warning \
     ./node_modules/process-warning
 
-# Migration tooling in an isolated directory (avoids conflicts with standalone)
-COPY --from=builder /app/node_modules   /migrate/node_modules
-COPY --from=builder /app/prisma         /migrate/prisma
-COPY --from=builder /app/prisma.config.ts /migrate/prisma.config.ts
+# Migration tooling in an isolated directory (avoids conflicts with standalone).
+# Owned by nextjs at build time, so the entrypoint needs no chown -R on start.
+COPY --from=migrator --chown=nextjs:nodejs /migrate/node_modules /migrate/node_modules
+COPY --from=builder  --chown=nextjs:nodejs /app/prisma           /migrate/prisma
+COPY --from=builder  --chown=nextjs:nodejs /app/prisma.config.ts /migrate/prisma.config.ts
 
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh

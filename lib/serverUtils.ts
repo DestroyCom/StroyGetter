@@ -14,13 +14,17 @@ type Conf = {
 };
 
 const PARENT_PATH = process.env.NODE_ENV === "production" ? "/temp/stroygetter" : "./temp";
-const TEMP_DIR = path.join(PARENT_PATH);
+const TEMP_DIR = path.join(/*turbopackIgnore: true*/ PARENT_PATH);
 
 const createTempDir = (tmp_dir: string) => {
-  const dirs = [tmp_dir, path.join(tmp_dir, "cached"), path.join(tmp_dir, "source")];
+  const dirs = [
+    tmp_dir,
+    path.join(/*turbopackIgnore: true*/ tmp_dir, "cached"),
+    path.join(/*turbopackIgnore: true*/ tmp_dir, "source"),
+  ];
   for (const dir of dirs) {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir);
+    if (!fs.existsSync(/*turbopackIgnore: true*/ dir)) {
+      fs.mkdirSync(/*turbopackIgnore: true*/ dir);
       log.debug({ dir }, "Temp directory created");
     }
   }
@@ -162,10 +166,14 @@ export function selectYtDlpPath() {
   if (!_ytdl) {
     const filename = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
     const candidates = [
-      path.join(process.cwd(), ".next/server/bin", filename),
-      path.join(process.cwd(), "node_modules/youtube-dl-exec/bin", filename),
+      path.join(/*turbopackIgnore: true*/ process.cwd(), ".next/server/bin", filename),
+      path.join(
+        /*turbopackIgnore: true*/ process.cwd(),
+        "node_modules/youtube-dl-exec/bin",
+        filename
+      ),
     ];
-    const resolved = candidates.find((p) => fs.existsSync(p));
+    const resolved = candidates.find((p) => fs.existsSync(/*turbopackIgnore: true*/ p));
     if (!resolved) throw new Error(`yt-dlp binary not found. Searched: ${candidates.join(", ")}`);
     log.debug({ ytDlpPath: resolved }, "yt-dlp binary resolved");
     _ytdl = createYoutubeDl(resolved);

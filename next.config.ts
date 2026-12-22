@@ -35,6 +35,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  /**
+   * ffmpeg-static ships a 77 MB binary. It is only a fallback for machines without
+   * ffmpeg in PATH (lib/serverUtils.ts locateFfmpegPath); the Docker image installs
+   * Alpine's ffmpeg, so the binary is kept out of the standalone output.
+   */
+  outputFileTracingExcludes: {
+    "*": ["**/node_modules/ffmpeg-static/ffmpeg", "**/node_modules/ffmpeg-static/ffmpeg.exe"],
+  },
   async headers() {
     return [
       {
