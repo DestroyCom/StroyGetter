@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { getLog } from "@/lib/request-context";
+import { isYoutubeBlockedText, YoutubeBlockedError } from "@/lib/youtube-blocked";
 import { getBgutilArgs } from "@/lib/ytdlp-bgutil";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
 import { getCookiesArgs } from "@/lib/ytdlp-cookies";
@@ -11,22 +12,26 @@ const MAX_FILESIZE = process.env.MAX_FILESIZE ?? "8G";
 
 const YT_DLP_BASE = [
   "--no-check-certificates",
-  "--no-warnings",
   "--no-playlist",
   "--no-progress",
   "--max-filesize",
   MAX_FILESIZE,
   "--add-header",
   "referer:youtube.com",
-  "--add-header",
-  "user-agent:googlebot",
 ];
 
-/** Video itag + best AAC audio, so the MP4 merge is a plain stream copy. */
-export function buildMergeFormat(formatItag: string): string {
-  return [`${formatItag}+ba[ext=m4a]`, `${formatItag}+ba[acodec^=mp4a]`, `${formatItag}+ba`].join(
-    "/"
-  );
+/**
+ * Video itag + best AAC audio, so the MP4 merge is a plain stream copy.
+ * The itag comes from an earlier `yt-dlp -J`; YouTube can serve another client
+ * (and other itags) on the download run, which used to fail with "Requested
+ * format is not available". With a height, fall back to the best H.264 stream
+ * of that height or lower, then to any stream of that height or lower.
+ */
+export function buildMergeFormat(formatItag: string, height?: number): string {
+  const exact = [`${formatItag}+ba[ext=m4a]`, `${formatItag}+ba[acodec^=mp4a]`, `${formatItag}+ba`];
+  if (!height) return exact.join("/");
+  const h = `[height<=${height}]`;
+  return [...exact, `bv*${h}[vcodec^=avc1]+ba[ext=m4a]`, `bv*${h}+ba`, `b${h}`].join("/");
 }
 
 /** Removes `<base>*` leftovers (yt-dlp intermediates such as `.f137.mp4`, `.part`, `.temp`). */
@@ -50,7 +55,8 @@ export async function downloadAndMergeToFile(
   outPath: string,
   formatItag: string,
   ffmpegPath: string,
-  workDir: string
+  workDir: string,
+  height?: number
 ): Promise<void> {
   const log = getLog("video-download");
   const bin = getYtDlpBinaryPath();
@@ -71,7 +77,7 @@ export async function downloadAndMergeToFile(
       ...getCookiesArgs(),
       ...getBgutilArgs(),
       "-f",
-      buildMergeFormat(formatItag),
+      buildMergeFormat(formatItag, height),
       "--merge-output-format",
       "mp4",
       "--ffmpeg-location",
@@ -132,7 +138,11 @@ export async function downloadAndMergeToFile(
           reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
         } else if (code !== 0) {
           log.error({ exitCode: code, url, formatItag }, "yt-dlp exited with non-zero code");
-          reject(new Error(`yt-dlp exited with code ${code}`));
+          reject(
+            isYoutubeBlockedText(stderrLines.join("\n"))
+              ? new YoutubeBlockedError()
+              : new Error(`yt-dlp exited with code ${code}`)
+          );
         } else if (!fs.existsSync(tmpOut)) {
           reject(new Error("yt-dlp finished but the merged file is missing"));
         } else {

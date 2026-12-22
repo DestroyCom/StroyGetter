@@ -15,6 +15,7 @@ import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
+import { isYoutubeBlockedError, youtubeBlockedResponse } from "@/lib/youtube-blocked";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
 import {
   busyResponse,
@@ -352,6 +353,10 @@ export async function GET(request: Request) {
       if (err instanceof YoutubeBusyError) {
         log.warn({ videoId }, "YouTube download queue busy — request refused");
         return busyResponse();
+      }
+      if (isYoutubeBlockedError(err)) {
+        log.warn({ url, videoId, totalMs }, "YouTube is blocking the server (bot check)");
+        return youtubeBlockedResponse();
       }
       log.error({ err, url, videoId, totalMs }, "Library-ready audio failed");
       return new Response("An error occurred while processing", { status: 500 });

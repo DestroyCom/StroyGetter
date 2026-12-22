@@ -38,7 +38,7 @@ describe("buildSummary", () => {
         { url: "small.jpg", width: 120, height: 90 },
         { url: "big.jpg", width: 1280, height: 720 },
       ],
-      formats: [{ itag: 137, qualityLabel: "1080p" }],
+      formats: [{ itag: 137, qualityLabel: "1080p", height: 1080 }],
     });
   });
 

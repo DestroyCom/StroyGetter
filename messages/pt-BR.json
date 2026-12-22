@@ -209,6 +209,7 @@
     "errorQuotaPersonal": "Você atingiu seu limite diário de downloads do YouTube. Ele evita que o YouTube bloqueie o serviço.",
     "errorQuotaGlobal": "O site atingiu o limite de downloads do YouTube por hora, para evitar ser bloqueado pelo YouTube. Tente novamente mais tarde.",
     "errorQuotaBusy": "Há downloads do YouTube demais em andamento. Tente novamente em um minuto.",
+    "errorYoutubeBlocked": "O YouTube está bloqueando nosso servidor no momento (verificação anti-bot). Tente mais tarde ou use o app de desktop gratuito: ele baixa pela sua própria conexão.",
     "quotaNativeCta": "Experimente o app de desktop gratuito: sem limites, ele baixa pela sua própria conexão.",
     "errorFetch": "Ocorreu um erro ao obter informações do vídeo.",
     "errorAgeRestricted": "O StroyGetter ainda não suporta vídeos privados ou com restrição de idade.",

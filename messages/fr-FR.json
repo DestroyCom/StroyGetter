@@ -209,6 +209,7 @@
     "errorQuotaPersonal": "Vous avez atteint votre limite quotidienne de téléchargements YouTube. Elle évite que YouTube bloque le service.",
     "errorQuotaGlobal": "Le site a atteint sa limite horaire de téléchargements YouTube, pour éviter d'être bloqué par YouTube. Réessayez un peu plus tard.",
     "errorQuotaBusy": "Trop de téléchargements YouTube sont en cours. Réessayez dans une minute.",
+    "errorYoutubeBlocked": "YouTube bloque notre serveur pour le moment (vérification anti-bot). Réessayez plus tard, ou utilisez l'app de bureau gratuite : elle télécharge depuis votre propre connexion.",
     "quotaNativeCta": "Essayez l'app de bureau gratuite : aucune limite, elle télécharge depuis votre propre connexion.",
     "errorFetch": "Impossible de récupérer les informations de la vidéo.",
     "errorAgeRestricted": "StroyGetter ne supporte pas encore les vidéos privées ou soumises à une restriction d'âge.",

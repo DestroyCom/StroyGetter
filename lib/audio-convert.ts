@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { getLog } from "@/lib/request-context";
+import { isYoutubeBlockedText, YoutubeBlockedError } from "@/lib/youtube-blocked";
 import { getBgutilArgs } from "@/lib/ytdlp-bgutil";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
 import { getCookiesArgs } from "@/lib/ytdlp-cookies";
@@ -9,14 +10,11 @@ const MAX_FILESIZE = process.env.MAX_FILESIZE ?? "8G";
 // YouTube-only module: getBgutilArgs() (PO token, proxy…) must never be used for TikTok/Twitch.
 const YT_DLP_FLAGS = [
   "--no-check-certificates",
-  "--no-warnings",
   "--no-playlist",
   "--max-filesize",
   MAX_FILESIZE,
   "--add-header",
   "referer:youtube.com",
-  "--add-header",
-  "user-agent:googlebot",
   "-f",
   "ba",
   "-o",
@@ -86,7 +84,7 @@ function logProcessStderr(
   stream: NodeJS.ReadableStream,
   label: string,
   log: ReturnType<typeof getLog>
-) {
+): () => string {
   const chunks: Buffer[] = [];
   stream.on("data", (d: Buffer) => chunks.push(d));
   stream.on("end", () => {
@@ -115,6 +113,7 @@ function logProcessStderr(
       }
     }
   });
+  return () => Buffer.concat(chunks).toString();
 }
 
 /** Plain audio download → MP3 (no tags). Used by the library-ready pipeline. */
@@ -164,7 +163,7 @@ export async function downloadAndConvertToMp3(
           ytdlpError ??
           err ??
           (killed ? new Error("yt-dlp did not exit after ffmpeg finished") : undefined);
-        if (final) reject(final);
+        if (final) reject(isYoutubeBlockedText(ytdlpStderr()) ? new YoutubeBlockedError() : final);
         else resolve();
       });
     };
@@ -181,7 +180,7 @@ export async function downloadAndConvertToMp3(
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
     ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
-    logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
+    const ytdlpStderr = logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
       log.error({ err }, "yt-dlp process error");
@@ -310,7 +309,7 @@ export async function downloadAudioWithFfmpegTags(
           ytdlpError ??
           err ??
           (killed ? new Error("yt-dlp did not exit after ffmpeg finished") : undefined);
-        if (final) reject(final);
+        if (final) reject(isYoutubeBlockedText(ytdlpStderr()) ? new YoutubeBlockedError() : final);
         else resolve();
       });
     };
@@ -327,7 +326,7 @@ export async function downloadAudioWithFfmpegTags(
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
     ffmpegProc.stdin.on("error", (err) => log.debug({ err }, "ffmpeg stdin closed early"));
-    logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
+    const ytdlpStderr = logProcessStderr(ytdlProc.stderr, "yt-dlp", log);
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
       log.error({ err }, "yt-dlp process error");

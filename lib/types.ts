@@ -1,6 +1,7 @@
 export interface FormatData {
   itag: number;
   qualityLabel: string;
+  height?: number; // YouTube: lets the download fall back to the same height if the itag is gone
   formatId?: string; // e.g. "720p60", "1080p60__source" — Twitch format_id strings
 }
 

@@ -23,7 +23,7 @@ export function extractVideoFormats(info: YtDlpInfoJson): FormatData[] {
       const label = f.format_note || `${f.height}p`;
       if (!seen.has(label)) {
         seen.add(label);
-        acc.push({ itag, qualityLabel: label });
+        acc.push({ itag, qualityLabel: label, height: f.height });
       }
       return acc;
     }, []);

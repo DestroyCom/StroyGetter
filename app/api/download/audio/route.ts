@@ -10,6 +10,7 @@ import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/requ
 import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
+import { isYoutubeBlockedError, youtubeBlockedResponse } from "@/lib/youtube-blocked";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
 import {
   busyResponse,
@@ -64,6 +65,10 @@ export async function GET(request: Request) {
     try {
       info = await getVideoSummary(videoId);
     } catch (err) {
+      if (isYoutubeBlockedError(err)) {
+        log.warn({ videoId }, "YouTube is blocking the server (bot check)");
+        return youtubeBlockedResponse();
+      }
       log.error({ err, videoId }, "Failed to fetch video info");
       return new Response("An error occurred while processing", { status: 500 });
     }
@@ -183,6 +188,10 @@ export async function GET(request: Request) {
       }
       quota.refund();
       const totalMs = Date.now() - requestStart;
+      if (isYoutubeBlockedError(err)) {
+        log.warn({ url, videoId, totalMs }, "YouTube is blocking the server (bot check)");
+        return youtubeBlockedResponse();
+      }
       log.error({ err, url, videoId, totalMs }, "Audio download failed");
       return new Response("An error occurred while processing", { status: 500 });
     }
