@@ -133,8 +133,23 @@ export async function downloadAndConvertToMp3(
     // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
     // concurrency slot never releases it while a yt-dlp process is still running.
     const finish = (err?: Error) => {
-      void waitForExit(ytdlProc, true).then(() => (err ? reject(err) : resolve()));
+      void waitForExit(ytdlProc, true).then(() => {
+        // ffmpeg exits 0 on EOF even when yt-dlp died mid-stream: the output is truncated
+        const ytdlpCode = ytdlProc.exitCode;
+        if (ytdlpCode !== null && ytdlpCode !== 0) {
+          err = new Error(`yt-dlp exited with code ${ytdlpCode}`);
+        }
+        if (err) reject(err);
+        else resolve();
+      });
     };
+    // yt-dlp failed: stop ffmpeg now instead of letting it finish a partial file
+    ytdlProc.on("exit", (code) => {
+      if (code !== null && code !== 0) {
+        log.error({ exitCode: code, url }, "yt-dlp exited with non-zero code");
+        ffmpegProc.kill("SIGKILL");
+      }
+    });
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
@@ -257,8 +272,23 @@ export async function downloadAudioWithFfmpegTags(
     // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
     // concurrency slot never releases it while a yt-dlp process is still running.
     const finish = (err?: Error) => {
-      void waitForExit(ytdlProc, true).then(() => (err ? reject(err) : resolve()));
+      void waitForExit(ytdlProc, true).then(() => {
+        // ffmpeg exits 0 on EOF even when yt-dlp died mid-stream: the output is truncated
+        const ytdlpCode = ytdlProc.exitCode;
+        if (ytdlpCode !== null && ytdlpCode !== 0) {
+          err = new Error(`yt-dlp exited with code ${ytdlpCode}`);
+        }
+        if (err) reject(err);
+        else resolve();
+      });
     };
+    // yt-dlp failed: stop ffmpeg now instead of letting it finish a partial file
+    ytdlProc.on("exit", (code) => {
+      if (code !== null && code !== 0) {
+        log.error({ exitCode: code, url }, "yt-dlp exited with non-zero code");
+        ffmpegProc.kill("SIGKILL");
+      }
+    });
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
