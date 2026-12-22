@@ -12,6 +12,7 @@ import { siteConfig } from "@/lib/site-config";
  */
 export const resolveVideoUrl = async (query: string): Promise<string> => {
   const trimmed = query.trim();
+  if (!trimmed) throw new Error("EMPTY_QUERY");
 
   const source = detectSource(trimmed);
   if (source === "youtube") {
