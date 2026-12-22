@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/rate-limiter", () => ({
   isRateLimited: vi.fn().mockReturnValue(false),
@@ -32,6 +32,36 @@ describe("getClientIp", () => {
   it("falls back to 'unknown' when both headers are absent", () => {
     const req = makeRequest();
     expect(getClientIp(req)).toBe("unknown");
+  });
+
+  describe("with TRUSTED_PROXY_COUNT", () => {
+    afterEach(() => {
+      delete process.env.TRUSTED_PROXY_COUNT;
+    });
+
+    it("takes the entry appended by the outermost trusted proxy", () => {
+      process.env.TRUSTED_PROXY_COUNT = "1";
+      const req = makeRequest({ "x-forwarded-for": "6.6.6.6, 1.2.3.4" });
+      expect(getClientIp(req)).toBe("1.2.3.4");
+    });
+
+    it("counts several proxies from the right", () => {
+      process.env.TRUSTED_PROXY_COUNT = "2";
+      const req = makeRequest({ "x-forwarded-for": "6.6.6.6, 1.2.3.4, 10.0.0.2" });
+      expect(getClientIp(req)).toBe("1.2.3.4");
+    });
+
+    it("falls back to the first entry when the header is shorter than the count", () => {
+      process.env.TRUSTED_PROXY_COUNT = "3";
+      const req = makeRequest({ "x-forwarded-for": "1.2.3.4" });
+      expect(getClientIp(req)).toBe("1.2.3.4");
+    });
+
+    it("ignores invalid values", () => {
+      process.env.TRUSTED_PROXY_COUNT = "abc";
+      const req = makeRequest({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" });
+      expect(getClientIp(req)).toBe("1.2.3.4");
+    });
   });
 });
 
