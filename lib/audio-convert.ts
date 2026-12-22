@@ -53,11 +53,31 @@ function hasExited(proc: ChildProcess): boolean {
   return proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null;
 }
 
-/** Resolves once `proc` has exited; with `kill`, terminates it first. */
-function waitForExit(proc: ChildProcess, kill = false): Promise<void> {
-  if (hasExited(proc)) return Promise.resolve();
+/** How long yt-dlp may keep running after ffmpeg finished before it is killed. */
+const YTDLP_EXIT_GRACE_MS = 30_000;
+
+/**
+ * Resolves once `proc` has exited. `kill`: terminate it right away. Otherwise it is
+ * killed after `graceMs`, and the result says so (`killed: true`).
+ */
+function waitForExit(
+  proc: ChildProcess,
+  kill: boolean,
+  graceMs = YTDLP_EXIT_GRACE_MS
+): Promise<{ killed: boolean }> {
+  if (hasExited(proc)) return Promise.resolve({ killed: false });
   return new Promise((resolve) => {
-    proc.once("exit", () => resolve());
+    let killed = kill;
+    const timer = kill
+      ? null
+      : setTimeout(() => {
+          killed = true;
+          proc.kill("SIGKILL");
+        }, graceMs);
+    proc.once("exit", () => {
+      if (timer) clearTimeout(timer);
+      resolve({ killed });
+    });
     if (kill) proc.kill("SIGKILL");
   });
 }
@@ -130,14 +150,17 @@ export async function downloadAndConvertToMp3(
       mp3OutPath,
     ]);
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
-    // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
+    // Settle only once yt-dlp has stopped too, so a caller holding a
     // concurrency slot never releases it while a yt-dlp process is still running.
     const finish = (err?: Error) => {
-      void waitForExit(ytdlProc, true).then(() => {
+      // On success, let yt-dlp report its own result (bounded by a grace period)
+      void waitForExit(ytdlProc, !!err).then(({ killed }) => {
         // ffmpeg exits 0 on EOF even when yt-dlp died mid-stream: the output is truncated
         const ytdlpCode = ytdlProc.exitCode;
         if (ytdlpCode !== null && ytdlpCode !== 0) {
           err = new Error(`yt-dlp exited with code ${ytdlpCode}`);
+        } else if (!err && killed) {
+          err = new Error("yt-dlp did not exit after ffmpeg finished");
         }
         if (err) reject(err);
         else resolve();
@@ -269,14 +292,17 @@ export async function downloadAudioWithFfmpegTags(
     ]);
     const ffmpegProc = spawnFfmpeg(ffmpegPath, ffmpegArgs);
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
-    // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
+    // Settle only once yt-dlp has stopped too, so a caller holding a
     // concurrency slot never releases it while a yt-dlp process is still running.
     const finish = (err?: Error) => {
-      void waitForExit(ytdlProc, true).then(() => {
+      // On success, let yt-dlp report its own result (bounded by a grace period)
+      void waitForExit(ytdlProc, !!err).then(({ killed }) => {
         // ffmpeg exits 0 on EOF even when yt-dlp died mid-stream: the output is truncated
         const ytdlpCode = ytdlProc.exitCode;
         if (ytdlpCode !== null && ytdlpCode !== 0) {
           err = new Error(`yt-dlp exited with code ${ytdlpCode}`);
+        } else if (!err && killed) {
+          err = new Error("yt-dlp did not exit after ffmpeg finished");
         }
         if (err) reject(err);
         else resolve();
