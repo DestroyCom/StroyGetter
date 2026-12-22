@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   _resetPreparedFiles,
   type FileSpec,
@@ -9,6 +9,7 @@ import {
   PREPARED_TTL_MS,
   prepareFile,
   respondWithFile,
+  streamFile,
 } from "@/lib/file-response";
 
 describe("file-response", () => {
@@ -38,6 +39,50 @@ describe("file-response", () => {
     expect(res.headers.get("content-disposition")).toContain('filename="Song.mp3"');
     expect(await res.text()).toBe("hello");
   });
+
+  it("never throws outside the request when the client disconnects", async () => {
+    const uncaught: unknown[] = [];
+    const onUncaught = (err: unknown) => uncaught.push(err);
+    const previous = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException");
+    process.on("uncaughtException", onUncaught);
+    fs.writeFileSync(spec.path, "x".repeat(200_000)); // 4 chunks
+    try {
+      // The race depends on when the disconnect lands: cover start, middle and end of file.
+      await Promise.all(
+        [0, 1, 2, 3, 4].map(async (chunksRead) => {
+          for (let ticks = 0; ticks < 30; ticks++) {
+            const reader = streamFile(spec).body?.getReader();
+            if (!reader) throw new Error("no body");
+            for (let i = 0; i < chunksRead; i++) await reader.read();
+            reader.read().catch(() => {});
+            for (let i = 0; i < ticks; i++) await null;
+            await reader.cancel();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        })
+      );
+    } finally {
+      process.off("uncaughtException", onUncaught);
+      for (const l of previous) process.on("uncaughtException", l);
+    }
+    expect(uncaught).toEqual([]);
+  });
+
+  it.each(["finished", "cancelled", "never read"])(
+    "deletes a temp file once the download is %s",
+    async (how) => {
+      const res = streamFile(spec, { deleteOnClose: true });
+      if (how === "finished") expect(await res.text()).toBe("hello");
+      if (how === "cancelled") {
+        const reader = res.body?.getReader();
+        await reader?.read();
+        await reader?.cancel();
+      }
+      if (how === "never read") await res.body?.cancel();
+      await vi.waitFor(() => expect(fs.existsSync(spec.path)).toBe(false));
+    }
+  );
 
   it("returns a download link with prepare=1", async () => {
     const res = respondWithFile(new Request("http://x/api/download/audio?url=u&prepare=1"), spec);

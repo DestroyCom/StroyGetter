@@ -73,6 +73,11 @@ export const GetterInput = ({
   };
 
   const submitUrl = async (value: string, source: "typed" | "pasted" = "typed") => {
+    // e.g. pasting an empty clipboard: nothing to resolve, don't call the server
+    if (!value.trim()) {
+      setError({ text: t("errorEmpty") });
+      return;
+    }
     setError(null);
     setIsLoading(true);
     track("search", {
@@ -168,7 +173,7 @@ export const GetterInput = ({
       <button
         type="submit"
         id="search-button"
-        disabled={url.length === 0 || isLoading || isDownloading}
+        disabled={!url.trim() || isLoading || isDownloading}
         className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-stroy-900 px-8 py-4 text-base font-bold text-white shadow-md transition-all duration-200 hover:bg-stroy-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isLoading ? (

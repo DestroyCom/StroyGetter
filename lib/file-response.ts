@@ -65,15 +65,50 @@ export function getPreparedFile(token: string, now = Date.now()): FileSpec | nul
   return p;
 }
 
+/**
+ * Reads a file as a web stream, opened on the first read (a HEAD request never reads it).
+ *
+ * Hand-written because both built-in conversions throw an uncaughtException when the
+ * client disconnects: `new Response(nodeStream)` calls close() on a cancelled stream, and
+ * `Readable.toWeb()` can enqueue() on one. Here nothing touches the controller after cancel.
+ */
+function openFileStream(path: string, onClose?: () => void): ReadableStream<Uint8Array> {
+  let source: fs.ReadStream | undefined;
+  let chunks: AsyncIterator<Buffer> | undefined;
+  let cancelled = false;
+
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (!source || !chunks) {
+          source = fs.createReadStream(path);
+          if (onClose) source.on("close", onClose);
+          chunks = source[Symbol.asyncIterator]();
+        }
+        const { done, value } = await chunks.next();
+        if (cancelled) return;
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel() {
+        cancelled = true;
+        if (source) source.destroy();
+        else onClose?.();
+      },
+    },
+    { highWaterMark: 0 }
+  );
+}
+
 /** Streams a file with Content-Length so the browser shows real progress. */
 export function streamFile(spec: FileSpec, opts: { deleteOnClose?: boolean } = {}): Response {
   const size = fs.statSync(spec.path).size;
-  const stream = fs.createReadStream(spec.path);
-  if (opts.deleteOnClose) stream.on("close", () => cleanFiles([spec.path]));
+  const body = openFileStream(
+    spec.path,
+    opts.deleteOnClose ? () => cleanFiles([spec.path]) : undefined
+  );
 
-  // Node ReadStream → web ReadableStream
-  // biome-ignore lint/suspicious/noExplicitAny: Next.js accepts Node streams at runtime
-  return new Response(stream as any, {
+  return new Response(body, {
     headers: {
       "Content-Type": spec.contentType,
       "Content-Length": String(size),

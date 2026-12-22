@@ -174,6 +174,7 @@
     "pasteTitle": "Pegar desde el portapapeles",
     "searchButton": "Buscar video",
     "searching": "Buscando…",
+    "errorEmpty": "Escribe una búsqueda o pega la URL de un video.",
     "errorNotFound": "No se encontró ningún video. Intenta otra búsqueda o pega la URL directamente.",
     "errorClipboard": "Pégalo manualmente o concede permiso para usar el portapapeles.",
     "errorTwitchVodDisabled": "La capacidad de alojamiento actual de StroyGetter no permite descargar VODs de Twitch de varias horas. Solo se admiten clips por el momento.",
