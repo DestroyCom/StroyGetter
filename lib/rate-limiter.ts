@@ -1,13 +1,40 @@
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 10;
+import { intEnv } from "@/lib/env";
 
+/**
+ * Per-IP API rate limit (all /api/download/* and info routes, via guardApiRequest).
+ * Env, read at call time: RATE_LIMIT_MAX_REQUESTS (default 10, 0 = off) requests per
+ * RATE_LIMIT_WINDOW_S (default 60) seconds.
+ */
 const buckets = new Map<string, number[]>();
+let lastSweep = 0;
+
+/** Drops buckets whose newest timestamp left the window. Runs at most once per window. */
+function sweep(now: number, windowMs: number): void {
+  if (now - lastSweep < windowMs) return;
+  lastSweep = now;
+  for (const [ip, timestamps] of buckets) {
+    if (now - timestamps[timestamps.length - 1] >= windowMs) buckets.delete(ip);
+  }
+}
 
 export function isRateLimited(ip: string): boolean {
+  const maxRequests = intEnv("RATE_LIMIT_MAX_REQUESTS", 10);
+  if (maxRequests === 0) return false;
+  const windowMs = Math.max(1, intEnv("RATE_LIMIT_WINDOW_S", 60)) * 1000;
+
   const now = Date.now();
-  const timestamps = (buckets.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (timestamps.length >= MAX_REQUESTS) return true;
+  sweep(now, windowMs);
+  const timestamps = (buckets.get(ip) ?? []).filter((t) => now - t < windowMs);
+  if (timestamps.length >= maxRequests) {
+    buckets.set(ip, timestamps);
+    return true;
+  }
   timestamps.push(now);
   buckets.set(ip, timestamps);
   return false;
+}
+
+/** Test helper. */
+export function _bucketCount(): number {
+  return buckets.size;
 }

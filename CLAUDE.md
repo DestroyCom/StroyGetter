@@ -41,6 +41,8 @@ pnpm test:watch      # Watch mode
 
 **Video info caching**: `lib/youtube-video-info.ts` → `getVideoSummary(videoId)` reads memory (10 min) → `Video.infoJson` in SQLite (`YOUTUBE_INFO_TTL_HOURS`, default 24 h) → YouTube (innertube + `yt-dlp -J`, shared and deduped by `lib/youtube-info-cache.ts`). Only stable data is stored: stream URLs expire, so a download not in the file cache still runs its own yt-dlp extraction.
 
+**YouTube quotas** (web only, on by default, `YOUTUBE_QUOTA_ENABLED=false` to disable): `lib/youtube-quota.ts`. `consumeYoutubeQuota(ipHash)` before any YouTube call that isn't a cache hit, `withYoutubeSlot()` around the yt-dlp job (concurrency queue). Env vars in [docs/env-vars.md](docs/env-vars.md).
+
 **Audio path**: `quality=audio` streams directly (ffmpeg → PassThrough → Response). Thumbnail fetched to a temp file for album art embedding, deleted after ffmpeg closes.
 
 ## Prisma 7 Notes

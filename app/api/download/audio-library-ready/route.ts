@@ -16,6 +16,13 @@ import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { getYtDlpFullInfo, matchSong, resolveCanonicalIdentity } from "@/lib/song-matching";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import {
+  busyResponse,
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 import { getVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
@@ -56,15 +63,25 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
+    const quota = consumeYoutubeQuota(ipHash);
+    if (!quota.ok) {
+      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "library-ready" });
+      return quotaDeniedResponse(quota);
+    }
+
     const mp3Path = path.join(TEMP_DIR, "source", `audio_library_${videoId}_${Date.now()}.mp3`);
 
     // The MP3 download doesn't depend on the song identity — start it right away so it
     // overlaps phases 1–2 (yt-dlp info, iTunes/Deezer lookups) instead of waiting for them.
-    const downloadPromise = downloadAndConvertToMp3(
-      canonicalYoutubeUrl(videoId),
-      mp3Path,
-      ffmpegPath
-    );
+    // Aborted if the request fails while the download still waits in the queue, so a
+    // dead request never starts a YouTube download later.
+    const cancelDownload = new AbortController();
+    let downloadStarted = false;
+    const downloadPromise = withYoutubeSlot(() => {
+      downloadStarted = true;
+      return downloadAndConvertToMp3(canonicalYoutubeUrl(videoId), mp3Path, ffmpegPath);
+    }, cancelDownload.signal);
     downloadPromise.catch(() => {}); // awaited below; avoid an unhandled rejection meanwhile
 
     try {
@@ -322,12 +339,20 @@ export async function GET(request: Request) {
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
+      cancelDownload.abort();
       // Answer now; remove the early download's output once it has settled
       // (it is bounded by the conversion timeout in lib/audio-convert.ts).
       void downloadPromise
         .catch(() => {})
         .then(() => cleanFiles([mp3Path]))
         .catch((cleanupErr) => log.warn({ err: cleanupErr, mp3Path }, "Cleanup failed"));
+      // Nothing reached YouTube unless the download started: then give both slots back
+      if (downloadStarted) quota.refund();
+      else quota.release();
+      if (err instanceof YoutubeBusyError) {
+        log.warn({ videoId }, "YouTube download queue busy — request refused");
+        return busyResponse();
+      }
       log.error({ err, url, videoId, totalMs }, "Library-ready audio failed");
       return new Response("An error occurred while processing", { status: 500 });
     }

@@ -13,6 +13,12 @@ import { siteConfig } from "@/lib/site-config";
 import type { FormatData } from "@/lib/types";
 import { downloadAndMergeToFile } from "@/lib/video-download";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import {
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 const _inFlight = new Map<string, Promise<ResolveResult>>();
@@ -93,21 +99,37 @@ export async function GET(request: Request) {
 
     // One shared resolver per video+quality, registered *before* any await, so a request
     // can never miss the cache while another one is finishing the same download.
-    let pending = _inFlight.get(cacheKey);
-    if (pending) {
-      log.info({ cacheKey }, "Joining existing in-flight request");
-    } else {
-      pending = resolveVideoFile({ videoId, quality, canonicalUrl, cacheKey, ffmpegPath }).finally(
-        () => _inFlight.delete(cacheKey)
-      );
-      _inFlight.set(cacheKey, pending);
-    }
+    const joinOrStart = (): { pending: Promise<ResolveResult>; joined: boolean } => {
+      const existing = _inFlight.get(cacheKey);
+      if (existing) {
+        log.info({ cacheKey }, "Joining existing in-flight request");
+        return { pending: existing, joined: true };
+      }
+      const started = resolveVideoFile({
+        videoId,
+        quality,
+        canonicalUrl,
+        cacheKey,
+        ffmpegPath,
+        ipHash,
+      }).finally(() => _inFlight.delete(cacheKey));
+      _inFlight.set(cacheKey, started);
+      return { pending: started, joined: false };
+    };
 
     try {
-      const result = await pending;
+      let { pending, joined } = joinOrStart();
+      let result = await pending;
+      // A quota refusal belongs to the request that started the resolver: a joiner
+      // gets its own decision instead of inheriting someone else's 429.
+      if (joined && result.kind === "quota" && result.reason !== "busy") {
+        ({ pending, joined } = joinOrStart());
+        result = await pending;
+      }
       if (result.kind === "error") {
         return new Response(result.body, { status: result.status });
       }
+      if (result.kind === "quota") return quotaDeniedResponse(result);
       return sendVideoFile(request, result.path, result.title, {
         videoId,
         quality,
@@ -124,7 +146,8 @@ export async function GET(request: Request) {
 
 type ResolveResult =
   | { kind: "file"; path: string; title: string; cacheHit: boolean }
-  | { kind: "error"; status: number; body: string };
+  | { kind: "error"; status: number; body: string }
+  | { kind: "quota"; reason: "global" | "personal" | "busy"; retryAfterSec: number };
 
 /** File cache first (no YouTube call), then video info (memory/DB/YouTube), then download. */
 async function resolveVideoFile(opts: {
@@ -133,8 +156,10 @@ async function resolveVideoFile(opts: {
   canonicalUrl: string;
   cacheKey: string;
   ffmpegPath: string;
+  /** Hashed IP of the request that started the resolver: the one charged for the quota. */
+  ipHash: string;
 }): Promise<ResolveResult> {
-  const { videoId, quality, canonicalUrl, cacheKey, ffmpegPath } = opts;
+  const { videoId, quality, canonicalUrl, cacheKey, ffmpegPath, ipHash } = opts;
   const log = getLog("video");
 
   // ── Fast path: file already merged — serve it without calling YouTube ──
@@ -184,18 +209,40 @@ async function resolveVideoFile(opts: {
     `${videoId}_${quality}_${sanitizeFilename(title || "video")}.mp4`
   );
 
+  // Only an actual download counts against the quota (video info is cached and shared
+  // with the page that listed the formats).
+  const quota = consumeYoutubeQuota(ipHash);
+  if (!quota.ok) {
+    log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+    void trackServer("youtube_quota_reached", { reason: quota.reason, route: "video" });
+    return { kind: "quota", reason: quota.reason, retryAfterSec: quota.retryAfterSec };
+  }
+
   log.debug(
     { videoId, title, quality, itag: selectedFormat.itag, formatsCount: info.formats.length },
     "Cache miss — starting download + merge"
   );
 
-  await downloadAndMergeToFile(
-    canonicalUrl,
-    mergedPath,
-    String(selectedFormat.itag),
-    ffmpegPath,
-    path.join(TEMP_DIR, "source")
-  );
+  try {
+    await withYoutubeSlot(() =>
+      downloadAndMergeToFile(
+        canonicalUrl,
+        mergedPath,
+        String(selectedFormat.itag),
+        ffmpegPath,
+        path.join(TEMP_DIR, "source")
+      )
+    );
+  } catch (err) {
+    if (err instanceof YoutubeBusyError) {
+      // Never started: nothing reached YouTube, give both slots back
+      quota.release();
+      log.warn({ videoId, quality }, "YouTube download queue busy — request refused");
+      return { kind: "quota", reason: "busy", retryAfterSec: 60 };
+    }
+    quota.refund();
+    throw err;
+  }
   await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
   return { kind: "file", path: mergedPath, title, cacheHit: false };
 }

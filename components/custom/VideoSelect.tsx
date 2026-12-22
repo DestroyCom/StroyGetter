@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import type { TikTokPhotoData, VideoData } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
@@ -23,6 +23,25 @@ import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
 import { VideoLoading } from "./VideoLoading";
 
 const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? "";
+
+type QuotaReason = "global" | "personal" | "busy";
+
+/** Thrown when the server refuses a YouTube download because a quota is reached. */
+class QuotaError extends Error {
+  constructor(readonly reason: QuotaReason) {
+    super(`YOUTUBE_QUOTA:${reason}`);
+  }
+}
+
+async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
+  if (res.status !== 429 && res.status !== 503) return null;
+  try {
+    const body = (await res.json()) as { error?: string; reason?: QuotaReason };
+    return body.error === "YOUTUBE_QUOTA" && body.reason ? body.reason : null;
+  } catch {
+    return null;
+  }
+}
 
 type YoutubeFmt = "mp4" | "mp3" | "wav" | "library-ready";
 type TikTokFmt = "tiktok-watermark" | "tiktok-no-watermark" | "tiktok-audio";
@@ -128,6 +147,7 @@ export const VideoSelect = ({ source }: Props) => {
   const { isDownloading, setIsDownloading } = useDownloadState();
   const [loadProgress, setLoadProgress] = useState(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [showNativeCta, setShowNativeCta] = useState(false);
   const [photoData, setPhotoData] = useState<TikTokPhotoData | null>(null);
 
   useEffect(() => {
@@ -138,6 +158,7 @@ export const VideoSelect = ({ source }: Props) => {
     if (!videoUrl) return;
     setError(null);
     setDownloadError(null);
+    setShowNativeCta(false);
     setPhotoData(null);
     setIsLoading(true);
     setFmt(defaultFmt);
@@ -214,6 +235,7 @@ export const VideoSelect = ({ source }: Props) => {
   const handleDownload = async () => {
     if (!videoUrl || !videoData) return;
     setDownloadError(null);
+    setShowNativeCta(false);
     setIsDownloading(true);
     setLoadProgress(0);
     const downloadStartMs = Date.now();
@@ -259,7 +281,10 @@ export const VideoSelect = ({ source }: Props) => {
       // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
       // Errors still surface here as HTTP errors.
       const res = await fetch(`${apiUrl}&prepare=1`);
-      if (!res.ok) throw new Error("Download failed");
+      if (!res.ok) {
+        const quotaReason = await readQuotaReason(res);
+        throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
+      }
       const { downloadUrl } = (await res.json()) as { downloadUrl?: string };
       if (!downloadUrl) throw new Error("Download failed");
 
@@ -291,8 +316,20 @@ export const VideoSelect = ({ source }: Props) => {
         reason,
         source,
       });
-      track("error_displayed", { type: "download_error", message: t("errorDownload") });
-      setDownloadError(t("errorDownload"));
+      if (e instanceof QuotaError) {
+        const message =
+          e.reason === "personal"
+            ? t("errorQuotaPersonal")
+            : e.reason === "global"
+              ? t("errorQuotaGlobal")
+              : t("errorQuotaBusy");
+        track("error_displayed", { type: "quota_error", message: e.reason });
+        setDownloadError(message);
+        setShowNativeCta(true);
+      } else {
+        track("error_displayed", { type: "download_error", message: t("errorDownload") });
+        setDownloadError(t("errorDownload"));
+      }
     }
     setIsDownloading(false);
   };
@@ -482,6 +519,18 @@ export const VideoSelect = ({ source }: Props) => {
             <div className="flex flex-col gap-3">
               <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-white/90">
                 {downloadError}
+                {showNativeCta && (
+                  <>
+                    {" "}
+                    <Link
+                      href="/app"
+                      className="font-bold underline underline-offset-2 hover:text-white"
+                      onClick={() => track("quota_native_cta_clicked", { source })}
+                    >
+                      {t("quotaNativeCta")}
+                    </Link>
+                  </>
+                )}
               </p>
               <button
                 type="button"

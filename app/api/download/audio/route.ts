@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 import { trackServer } from "@/lib/analytics-server";
@@ -10,6 +11,13 @@ import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
 import { siteConfig } from "@/lib/site-config";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
+import {
+  busyResponse,
+  consumeYoutubeQuota,
+  quotaDeniedResponse,
+  withYoutubeSlot,
+  YoutubeBusyError,
+} from "@/lib/youtube-quota";
 import { getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 
 export async function GET(request: Request) {
@@ -66,13 +74,23 @@ export async function GET(request: Request) {
 
     log.debug({ videoId, title, artist, durationSec }, "Video info resolved");
 
+    // Only an actual download counts against the quota (video info is cached and shared)
+    const quota = consumeYoutubeQuota(ipHash);
+    if (!quota.ok) {
+      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "audio" });
+      return quotaDeniedResponse(quota);
+    }
+
     // Widest thumbnail = best cover art
     const bestThumb = info.thumbnails.reduce<(typeof info.thumbnails)[number] | undefined>(
       (best, t) => (!best || (t.width ?? 0) > (best.width ?? 0) ? t : best),
       undefined
     );
 
-    const thumbPath = path.join(TEMP_DIR, "source", `thumb_${videoId}.jpg`);
+    // Per-request name: the job may wait in the queue, and a concurrent request for the
+    // same video must not delete this cover before our ffmpeg opens it.
+    const thumbPath = path.join(TEMP_DIR, "source", `thumb_${videoId}_${randomUUID()}.jpg`);
     let hasThumb = false;
     // WAV can't carry cover art — skip the thumbnail round-trip entirely.
     if (format === "wav") {
@@ -104,17 +122,19 @@ export async function GET(request: Request) {
 
     try {
       try {
-        await downloadAudioWithFfmpegTags(canonicalYoutubeUrl(videoId), audioPath, ffmpegPath, {
-          format,
-          thumbPath: hasThumb ? thumbPath : undefined,
-          tags: {
-            title,
-            artist,
-            year: new Date().getFullYear().toString(),
-            genre: "Unknown",
-            album: title,
-          },
-        });
+        await withYoutubeSlot(() =>
+          downloadAudioWithFfmpegTags(canonicalYoutubeUrl(videoId), audioPath, ffmpegPath, {
+            format,
+            thumbPath: hasThumb ? thumbPath : undefined,
+            tags: {
+              title,
+              artist,
+              year: new Date().getFullYear().toString(),
+              genre: "Unknown",
+              album: title,
+            },
+          })
+        );
       } catch (err) {
         cleanFiles([audioPath]);
         throw err;
@@ -155,6 +175,13 @@ export async function GET(request: Request) {
         deleteAfter: true,
       });
     } catch (err) {
+      if (err instanceof YoutubeBusyError) {
+        // Never started: nothing reached YouTube, give both slots back
+        quota.release();
+        log.warn({ videoId }, "YouTube download queue busy — request refused");
+        return busyResponse();
+      }
+      quota.refund();
       const totalMs = Date.now() - requestStart;
       log.error({ err, url, videoId, totalMs }, "Audio download failed");
       return new Response("An error occurred while processing", { status: 500 });
