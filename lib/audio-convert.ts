@@ -49,6 +49,19 @@ function spawnFfmpeg(ffmpegPath: string, args: string[]) {
  * Lines starting with common progress prefixes are emitted as debug,
  * error-like lines as warn/error.
  */
+function hasExited(proc: ChildProcess): boolean {
+  return proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null;
+}
+
+/** Resolves once `proc` has exited; with `kill`, terminates it first. */
+function waitForExit(proc: ChildProcess, kill = false): Promise<void> {
+  if (hasExited(proc)) return Promise.resolve();
+  return new Promise((resolve) => {
+    proc.once("exit", () => resolve());
+    if (kill) proc.kill("SIGKILL");
+  });
+}
+
 function logProcessStderr(
   stream: NodeJS.ReadableStream,
   label: string,
@@ -117,6 +130,11 @@ export async function downloadAndConvertToMp3(
       mp3OutPath,
     ]);
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
+    // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
+    // concurrency slot never releases it while a yt-dlp process is still running.
+    const finish = (err?: Error) => {
+      void waitForExit(ytdlProc, true).then(() => (err ? reject(err) : resolve()));
+    };
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
@@ -125,24 +143,24 @@ export async function downloadAndConvertToMp3(
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
       log.error({ err }, "yt-dlp process error");
-      reject(err);
+      void waitForExit(ffmpegProc, true).then(() => reject(err));
     });
     ffmpegProc.on("error", (err) => {
       log.error({ err }, "ffmpeg process error");
-      reject(err);
+      finish(err);
     });
     ffmpegProc.on("close", (code) => {
       watchdog.clear();
       if (watchdog.state.timedOut) {
-        reject(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
+        finish(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
         return;
       }
       if (code !== 0) {
         log.error({ exitCode: code, url }, "ffmpeg exited with non-zero code");
-        reject(new Error(`ffmpeg exited with code ${code}`));
+        finish(new Error(`ffmpeg exited with code ${code}`));
       } else {
         log.info({ url, durationMs: Date.now() - startTime }, "MP3 conversion complete");
-        resolve();
+        finish();
       }
     });
   });
@@ -236,6 +254,11 @@ export async function downloadAudioWithFfmpegTags(
     ]);
     const ffmpegProc = spawnFfmpeg(ffmpegPath, ffmpegArgs);
     const watchdog = armTimeout([ytdlProc, ffmpegProc], log);
+    // Settle only once yt-dlp has stopped too (killed if still running), so a caller holding a
+    // concurrency slot never releases it while a yt-dlp process is still running.
+    const finish = (err?: Error) => {
+      void waitForExit(ytdlProc, true).then(() => (err ? reject(err) : resolve()));
+    };
 
     ytdlProc.stdout.pipe(ffmpegProc.stdin);
     // EPIPE when ffmpeg exits early (error or watchdog kill) — the close handler reports it
@@ -244,21 +267,21 @@ export async function downloadAudioWithFfmpegTags(
     logProcessStderr(ffmpegProc.stderr, "ffmpeg", log);
     ytdlProc.on("error", (err) => {
       log.error({ err }, "yt-dlp process error");
-      reject(err);
+      void waitForExit(ffmpegProc, true).then(() => reject(err));
     });
     ffmpegProc.on("error", (err) => {
       log.error({ err }, "ffmpeg process error");
-      reject(err);
+      finish(err);
     });
     ffmpegProc.on("close", (code) => {
       watchdog.clear();
       if (watchdog.state.timedOut) {
-        reject(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
+        finish(new Error(`Audio conversion timed out after ${CONVERT_TIMEOUT_MS / 1000}s`));
         return;
       }
       if (code !== 0) {
         log.error({ exitCode: code, url }, "ffmpeg exited with non-zero code");
-        reject(new Error(`ffmpeg exited with code ${code}`));
+        finish(new Error(`ffmpeg exited with code ${code}`));
       } else {
         log.info(
           {
@@ -270,7 +293,7 @@ export async function downloadAudioWithFfmpegTags(
           },
           "Audio conversion with tags complete"
         );
-        resolve();
+        finish();
       }
     });
   });

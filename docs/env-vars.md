@@ -36,15 +36,16 @@ Protect the server IP from being flagged by YouTube. **On by default** with the 
 YOUTUBE_QUOTA_ENABLED=true            # Default on. "false" turns quotas, queue and spacing all off.
 YOUTUBE_QUOTA_GLOBAL_PER_HOUR=60      # Max YouTube downloads per sliding hour, all users together. 0 = no limit.
 YOUTUBE_QUOTA_PER_IP_PER_DAY=10       # Max YouTube downloads per client IP per sliding 24 h. 0 = no limit.
-YOUTUBE_MAX_CONCURRENT=2              # Max yt-dlp jobs against YouTube at once; extra requests wait in a queue. 0 = no limit.
+YOUTUBE_MAX_CONCURRENT=2              # Max YouTube downloads at once; extra requests wait in a queue. 0 = no limit.
 YOUTUBE_DOWNLOAD_SPACING_MS=3000      # Pause between the end of a job and the start of the next. 0 = no pause.
 YOUTUBE_MAX_QUEUE=20                  # Requests waiting beyond this are refused (503, "busy"). 0 = unbounded.
 YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refused (503). 0 = no timeout.
 ```
 
 - Applies to `/api/download/video`, `/api/download/audio` (MP3/WAV) and `/api/download/audio-library-ready`.
-- Free: cache hits (MP4 already merged) and requests joining an in-flight download of the same file. TikTok/Twitch never count.
-- A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube).
+- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued), and TikTok/Twitch.
+- A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube). A request refused by the queue, or cancelled before its download started, gets both slots back.
+- The per-IP quota uses the client IP from `X-Forwarded-For` / `X-Real-IP`: run behind a reverse proxy that overwrites these headers and keep the app port unreachable from outside, or a caller can pick which daily bucket is charged. The global quota applies either way.
 - Refusals return `429` (`reason: "personal" | "global"`) or `503` (`reason: "busy"`) with `Retry-After` and `{ error: "YOUTUBE_QUOTA", reason, retryAfterSec }`. The UI shows a message and a link to `/app`.
 - Counters live in memory: a container restart resets them.
 - Start low and raise slowly: YouTube does not publish its thresholds.

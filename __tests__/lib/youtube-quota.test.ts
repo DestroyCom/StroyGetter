@@ -259,3 +259,81 @@ describe("each limit can be turned off with 0", () => {
     await expect(Promise.all(waiting)).resolves.toHaveLength(30);
   });
 });
+
+describe("review fixes", () => {
+  it("rejects partial numbers instead of turning them into 0", () => {
+    setEnv({
+      YOUTUBE_QUOTA_PER_IP_PER_DAY: "0.5",
+      YOUTUBE_QUOTA_GLOBAL_PER_HOUR: "1e3",
+      YOUTUBE_QUEUE_TIMEOUT_S: "0garbage",
+    });
+    const cfg = getQuotaConfig();
+    expect(cfg.perIpPerDay).toBe(10);
+    expect(cfg.globalPerHour).toBe(60);
+    expect(cfg.queueTimeoutMs).toBe(300_000);
+  });
+
+  it("release gives back both the personal and the global slot", () => {
+    setEnv({
+      YOUTUBE_QUOTA_ENABLED: "true",
+      YOUTUBE_QUOTA_GLOBAL_PER_HOUR: "1",
+      YOUTUBE_QUOTA_PER_IP_PER_DAY: "1",
+    });
+    const first = consumeYoutubeQuota("a", 0);
+    expect(first.ok).toBe(true);
+    if (first.ok) {
+      first.release();
+      first.release(); // idempotent
+    }
+    expect(consumeYoutubeQuota("a", 1).ok).toBe(true);
+  });
+
+  it("an aborted signal removes a queued job before it runs", async () => {
+    setEnv({
+      YOUTUBE_QUOTA_ENABLED: "true",
+      YOUTUBE_MAX_CONCURRENT: "1",
+      YOUTUBE_DOWNLOAD_SPACING_MS: "0",
+    });
+    let release: () => void = () => {};
+    const running = withYoutubeSlot(() => new Promise<void>((r) => (release = r)));
+    const controller = new AbortController();
+    let ran = false;
+    const queued = withYoutubeSlot(async () => {
+      ran = true;
+    }, controller.signal);
+    controller.abort();
+    await expect(queued).rejects.toMatchObject({ name: "YoutubeBusyError", cancelled: true });
+    release();
+    await running;
+    // The slot is free again for others
+    await expect(withYoutubeSlot(async () => "next")).resolves.toBe("next");
+    expect(ran).toBe(false);
+  });
+
+  it("waits the full spacing after the most recent job, even if it ended mid-wait", async () => {
+    vi.useFakeTimers();
+    setEnv({
+      YOUTUBE_QUOTA_ENABLED: "true",
+      YOUTUBE_MAX_CONCURRENT: "2",
+      YOUTUBE_DOWNLOAD_SPACING_MS: "3000",
+    });
+    let releaseA: () => void = () => {};
+    let releaseB: () => void = () => {};
+    const a = withYoutubeSlot(() => new Promise<void>((r) => (releaseA = r)));
+    const b = withYoutubeSlot(() => new Promise<void>((r) => (releaseB = r)));
+    await vi.advanceTimersByTimeAsync(0);
+    let startedAt = -1;
+    const c = withYoutubeSlot(async () => {
+      startedAt = Date.now();
+    });
+    const t0 = Date.now();
+    releaseA(); // C takes A's slot, spacing until t0 + 3000
+    await vi.advanceTimersByTimeAsync(1000);
+    releaseB(); // B ends at t0 + 1000: C must now wait until t0 + 4000
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(startedAt).toBe(-1);
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.all([a, b, c]);
+    expect(startedAt - t0).toBeGreaterThanOrEqual(4000);
+  });
+});

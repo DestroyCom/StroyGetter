@@ -84,4 +84,15 @@ describe("isRateLimited", () => {
     fn("3.3.3.3");
     expect(_bucketCount()).toBe(1);
   });
+
+  it("falls back to the default for a partial number like 0.5", async () => {
+    process.env.RATE_LIMIT_MAX_REQUESTS = "0.5";
+    try {
+      const { isRateLimited: fn } = await import("@/lib/rate-limiter");
+      for (let i = 0; i < 10; i++) expect(fn("1.2.3.4")).toBe(false);
+      expect(fn("1.2.3.4")).toBe(true);
+    } finally {
+      delete process.env.RATE_LIMIT_MAX_REQUESTS;
+    }
+  });
 });

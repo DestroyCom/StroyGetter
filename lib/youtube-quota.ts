@@ -13,6 +13,8 @@
  * a restart resets the counters.
  */
 
+import { intEnv } from "@/lib/env";
+
 export type QuotaConfig = {
   enabled: boolean;
   globalPerHour: number;
@@ -26,13 +28,6 @@ export type QuotaConfig = {
   /** Longest a request may wait in the queue before being refused as "busy". 0 = no timeout. */
   queueTimeoutMs: number;
 };
-
-function intEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
 
 /**
  * Read at call time so a container restart with new env applies without rebuild.
@@ -69,13 +64,20 @@ function retryAfterSec(oldest: number, windowMs: number, now: number): number {
 export type QuotaResult =
   | {
       ok: true;
-      /** Give the personal slot back (the download failed). The global slot is kept:
-       *  the request still reached YouTube. Safe to call more than once. */
+      /** The download reached YouTube but failed: give the personal slot back, keep the
+       *  global one (the IP was still used). Safe to call more than once. */
       refund: () => void;
+      /** The download never started (queue refusal, cancelled): give both slots back. */
+      release: () => void;
     }
   | { ok: false; reason: "global" | "personal" | "busy"; retryAfterSec: number };
 
-const NOOP_OK: QuotaResult = { ok: true, refund: () => {} };
+const NOOP_OK: QuotaResult = { ok: true, refund: () => {}, release: () => {} };
+
+function removeLast(list: number[] | undefined, value: number): void {
+  const i = list?.lastIndexOf(value) ?? -1;
+  if (list && i >= 0) list.splice(i, 1);
+}
 
 /**
  * Checks both quotas and, if allowed, consumes one slot of each.
@@ -111,31 +113,42 @@ export function consumeYoutubeQuota(ipKey: string, now = Date.now()): QuotaResul
   mine.push(now);
   ipHits.set(ipKey, mine);
 
-  let refunded = false;
+  let personalBack = false;
+  let globalBack = false;
+  const refund = () => {
+    if (personalBack) return;
+    personalBack = true;
+    removeLast(ipHits.get(ipKey), now);
+  };
   return {
     ok: true,
-    refund: () => {
-      if (refunded) return;
-      refunded = true;
-      const list = ipHits.get(ipKey);
-      const i = list?.lastIndexOf(now) ?? -1;
-      if (list && i >= 0) list.splice(i, 1);
+    refund,
+    release: () => {
+      refund();
+      if (globalBack) return;
+      globalBack = true;
+      removeLast(globalHits, now);
     },
   };
 }
 
 // ── Concurrency limiter ───────────────────────────────────────────────────────
 
+/** The job never started: queue full, wait timed out, or cancelled by the caller. */
 export class YoutubeBusyError extends Error {
-  constructor() {
-    super("YouTube download queue is full or timed out");
+  constructor(readonly cancelled = false) {
+    super(cancelled ? "YouTube job cancelled before it started" : "YouTube download queue is full");
     this.name = "YoutubeBusyError";
   }
 }
 
 let active = 0;
 let lastFinishedAt = 0;
-type Waiter = { start: () => void; timer: ReturnType<typeof setTimeout> | null };
+type Waiter = {
+  start: () => void;
+  fail: (err: YoutubeBusyError) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+};
 const queue: Waiter[] = [];
 
 function isQueueFull(cfg: QuotaConfig): boolean {
@@ -147,7 +160,8 @@ function sleep(ms: number): Promise<void> {
   return ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
 }
 
-function acquire(cfg: QuotaConfig): Promise<void> {
+function acquire(cfg: QuotaConfig, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new YoutubeBusyError(true));
   if (active < cfg.maxConcurrent && queue.length === 0) {
     active++;
     return Promise.resolve();
@@ -156,20 +170,29 @@ function acquire(cfg: QuotaConfig): Promise<void> {
     return Promise.reject(new YoutubeBusyError());
   }
   return new Promise((resolve, reject) => {
+    const leave = (err: YoutubeBusyError) => {
+      const i = queue.indexOf(waiter);
+      if (i >= 0) queue.splice(i, 1);
+      waiter.fail(err);
+    };
+    const onAbort = () => leave(new YoutubeBusyError(true));
     const waiter: Waiter = {
       start: () => {
         if (waiter.timer) clearTimeout(waiter.timer);
+        signal?.removeEventListener("abort", onAbort);
         resolve();
+      },
+      fail: (err) => {
+        if (waiter.timer) clearTimeout(waiter.timer);
+        signal?.removeEventListener("abort", onAbort);
+        reject(err);
       },
       timer:
         cfg.queueTimeoutMs > 0
-          ? setTimeout(() => {
-              const i = queue.indexOf(waiter);
-              if (i >= 0) queue.splice(i, 1);
-              reject(new YoutubeBusyError());
-            }, cfg.queueTimeoutMs)
+          ? setTimeout(() => leave(new YoutubeBusyError()), cfg.queueTimeoutMs)
           : null,
     };
+    signal?.addEventListener("abort", onAbort, { once: true });
     queue.push(waiter);
   });
 }
@@ -183,17 +206,26 @@ function release(): void {
 }
 
 /**
- * Runs `fn` (a job that talks to YouTube) once a concurrency slot is free, spaced by
+ * Runs `fn` (a YouTube download) once a concurrency slot is free, spaced by
  * `YOUTUBE_DOWNLOAD_SPACING_MS` from the previous job. No-op wrapper when quotas are off.
- * Throws `YoutubeBusyError` when the queue is full or the wait times out.
+ * Throws `YoutubeBusyError` — before `fn` ever runs — when the queue is full, the wait
+ * times out, or `signal` aborts while the job is still waiting.
  */
-export async function withYoutubeSlot<T>(fn: () => Promise<T>): Promise<T> {
+export async function withYoutubeSlot<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const cfg = getQuotaConfig();
-  if (!cfg.enabled || cfg.maxConcurrent === 0) return fn();
+  if (!cfg.enabled || cfg.maxConcurrent === 0) {
+    if (signal?.aborted) throw new YoutubeBusyError(true);
+    return fn();
+  }
 
-  await acquire(cfg);
+  await acquire(cfg, signal);
   try {
-    await sleep(lastFinishedAt + cfg.spacingMs - Date.now());
+    // Re-check after each sleep: another job may have finished meanwhile.
+    for (let wait = lastFinishedAt + cfg.spacingMs - Date.now(); wait > 0; ) {
+      await sleep(wait);
+      wait = lastFinishedAt + cfg.spacingMs - Date.now();
+    }
+    if (signal?.aborted) throw new YoutubeBusyError(true);
     return await fn();
   } finally {
     release();

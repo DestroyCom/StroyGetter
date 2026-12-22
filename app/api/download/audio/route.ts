@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 import { trackServer } from "@/lib/analytics-server";
@@ -59,18 +60,10 @@ export async function GET(request: Request) {
       return new Response("Invalid YouTube URL", { status: 400 });
     }
 
-    const quota = consumeYoutubeQuota(ipHash);
-    if (!quota.ok) {
-      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
-      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "audio" });
-      return quotaDeniedResponse(quota);
-    }
-
     let info: YoutubeVideoSummary;
     try {
       info = await getVideoSummary(videoId);
     } catch (err) {
-      quota.refund();
       log.error({ err, videoId }, "Failed to fetch video info");
       return new Response("An error occurred while processing", { status: 500 });
     }
@@ -81,13 +74,23 @@ export async function GET(request: Request) {
 
     log.debug({ videoId, title, artist, durationSec }, "Video info resolved");
 
+    // Only an actual download counts against the quota (video info is cached and shared)
+    const quota = consumeYoutubeQuota(ipHash);
+    if (!quota.ok) {
+      log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+      void trackServer("youtube_quota_reached", { reason: quota.reason, route: "audio" });
+      return quotaDeniedResponse(quota);
+    }
+
     // Widest thumbnail = best cover art
     const bestThumb = info.thumbnails.reduce<(typeof info.thumbnails)[number] | undefined>(
       (best, t) => (!best || (t.width ?? 0) > (best.width ?? 0) ? t : best),
       undefined
     );
 
-    const thumbPath = path.join(TEMP_DIR, "source", `thumb_${videoId}.jpg`);
+    // Per-request name: the job may wait in the queue, and a concurrent request for the
+    // same video must not delete this cover before our ffmpeg opens it.
+    const thumbPath = path.join(TEMP_DIR, "source", `thumb_${videoId}_${randomUUID()}.jpg`);
     let hasThumb = false;
     // WAV can't carry cover art — skip the thumbnail round-trip entirely.
     if (format === "wav") {
@@ -172,11 +175,13 @@ export async function GET(request: Request) {
         deleteAfter: true,
       });
     } catch (err) {
-      quota.refund();
       if (err instanceof YoutubeBusyError) {
+        // Never started: nothing reached YouTube, give both slots back
+        quota.release();
         log.warn({ videoId }, "YouTube download queue busy — request refused");
         return busyResponse();
       }
+      quota.refund();
       const totalMs = Date.now() - requestStart;
       log.error({ err, url, videoId, totalMs }, "Audio download failed");
       return new Response("An error occurred while processing", { status: 500 });

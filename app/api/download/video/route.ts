@@ -99,11 +99,13 @@ export async function GET(request: Request) {
 
     // One shared resolver per video+quality, registered *before* any await, so a request
     // can never miss the cache while another one is finishing the same download.
-    let pending = _inFlight.get(cacheKey);
-    if (pending) {
-      log.info({ cacheKey }, "Joining existing in-flight request");
-    } else {
-      pending = resolveVideoFile({
+    const joinOrStart = (): { pending: Promise<ResolveResult>; joined: boolean } => {
+      const existing = _inFlight.get(cacheKey);
+      if (existing) {
+        log.info({ cacheKey }, "Joining existing in-flight request");
+        return { pending: existing, joined: true };
+      }
+      const started = resolveVideoFile({
         videoId,
         quality,
         canonicalUrl,
@@ -111,11 +113,19 @@ export async function GET(request: Request) {
         ffmpegPath,
         ipHash,
       }).finally(() => _inFlight.delete(cacheKey));
-      _inFlight.set(cacheKey, pending);
-    }
+      _inFlight.set(cacheKey, started);
+      return { pending: started, joined: false };
+    };
 
     try {
-      const result = await pending;
+      let { pending, joined } = joinOrStart();
+      let result = await pending;
+      // A quota refusal belongs to the request that started the resolver: a joiner
+      // gets its own decision instead of inheriting someone else's 429.
+      if (joined && result.kind === "quota" && result.reason !== "busy") {
+        ({ pending, joined } = joinOrStart());
+        result = await pending;
+      }
       if (result.kind === "error") {
         return new Response(result.body, { status: result.status });
       }
@@ -170,20 +180,11 @@ async function resolveVideoFile(opts: {
     await prisma.file.delete({ where: { id: cached.id } }).catch(() => {});
   }
 
-  // Only requests that really reach YouTube count against the quota
-  const quota = consumeYoutubeQuota(ipHash);
-  if (!quota.ok) {
-    log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
-    void trackServer("youtube_quota_reached", { reason: quota.reason, route: "video" });
-    return { kind: "quota", reason: quota.reason, retryAfterSec: quota.retryAfterSec };
-  }
-
   log.debug({ videoId }, "Cache miss — resolving info + formats");
   let info: YoutubeVideoSummary;
   try {
     info = await getVideoSummary(videoId);
   } catch (err) {
-    quota.refund();
     log.error({ err, videoId }, "Failed to fetch video info");
     return { kind: "error", status: 500, body: "An error occurred while processing" };
   }
@@ -198,7 +199,6 @@ async function resolveVideoFile(opts: {
   const selectedFormat = formatMap.get(quality);
   if (!selectedFormat) {
     const available = Array.from(formatMap.keys()).join(", ");
-    quota.refund();
     log.warn({ quality, available, videoId }, "Requested quality not found in available formats");
     return { kind: "error", status: 400, body: `Format not found. Available: ${available}` };
   }
@@ -208,6 +208,15 @@ async function resolveVideoFile(opts: {
     "cached",
     `${videoId}_${quality}_${sanitizeFilename(title || "video")}.mp4`
   );
+
+  // Only an actual download counts against the quota (video info is cached and shared
+  // with the page that listed the formats).
+  const quota = consumeYoutubeQuota(ipHash);
+  if (!quota.ok) {
+    log.warn({ videoId, reason: quota.reason }, "YouTube quota reached — request refused");
+    void trackServer("youtube_quota_reached", { reason: quota.reason, route: "video" });
+    return { kind: "quota", reason: quota.reason, retryAfterSec: quota.retryAfterSec };
+  }
 
   log.debug(
     { videoId, title, quality, itag: selectedFormat.itag, formatsCount: info.formats.length },
@@ -225,11 +234,13 @@ async function resolveVideoFile(opts: {
       )
     );
   } catch (err) {
-    quota.refund();
     if (err instanceof YoutubeBusyError) {
+      // Never started: nothing reached YouTube, give both slots back
+      quota.release();
       log.warn({ videoId, quality }, "YouTube download queue busy — request refused");
       return { kind: "quota", reason: "busy", retryAfterSec: 60 };
     }
+    quota.refund();
     throw err;
   }
   await saveFileRecord(mergedPath, { title, url: canonicalUrl, quality });
