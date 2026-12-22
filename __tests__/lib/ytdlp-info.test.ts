@@ -51,7 +51,7 @@ describe("buildMergeFormat", () => {
   it("falls back to the same height when the itag is no longer offered", () => {
     expect(buildMergeFormat("137", 1080)).toBe(
       "137+ba[ext=m4a]/137+ba[acodec^=mp4a]/137+ba" +
-        "/bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]"
+        "/bv*[height=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height=1080]+ba/b[height=1080]"
     );
   });
 });

@@ -25,12 +25,13 @@ const YT_DLP_BASE = [
  * The itag comes from an earlier `yt-dlp -J`; YouTube can serve another client
  * (and other itags) on the download run, which used to fail with "Requested
  * format is not available". With a height, fall back to the best H.264 stream
- * of that height or lower, then to any stream of that height or lower.
+ * of that exact height, then to any stream of that height.
  */
 export function buildMergeFormat(formatItag: string, height?: number): string {
   const exact = [`${formatItag}+ba[ext=m4a]`, `${formatItag}+ba[acodec^=mp4a]`, `${formatItag}+ba`];
   if (!height) return exact.join("/");
-  const h = `[height<=${height}]`;
+  // Same height only: the merged file is cached under the requested quality.
+  const h = `[height=${height}]`;
   return [...exact, `bv*${h}[vcodec^=avc1]+ba[ext=m4a]`, `bv*${h}+ba`, `b${h}`].join("/");
 }
 

@@ -6,10 +6,10 @@
  * - with cookies: "Only images are available for download", followed by
  *   "Requested format is not available" (YouTube returned no playable stream)
  */
-const BLOCKED_PATTERNS = [/confirm you.re not a bot/i, /only images are available/i];
-
 export function isYoutubeBlockedText(text: string): boolean {
-  return BLOCKED_PATTERNS.some((re) => re.test(text));
+  if (/confirm you.re not a bot/i.test(text)) return true;
+  // DRM-protected videos also end up with images only: that is not a block.
+  return /only images are available/i.test(text) && !/drm/i.test(text);
 }
 
 export function isYoutubeBlockedError(err: unknown): boolean {

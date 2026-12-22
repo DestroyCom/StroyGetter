@@ -28,6 +28,15 @@ describe("isYoutubeBlockedText", () => {
     );
     expect(isYoutubeBlockedText("Sign in to confirm your age")).toBe(false);
   });
+
+  it("does not report a DRM-protected video as a block", () => {
+    expect(
+      isYoutubeBlockedText(
+        "WARNING: [youtube] x: This video is DRM protected\n" +
+          "WARNING: Only images are available for download."
+      )
+    ).toBe(false);
+  });
 });
 
 describe("isYoutubeBlockedError", () => {
