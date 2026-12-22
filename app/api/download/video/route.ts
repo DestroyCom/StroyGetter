@@ -230,7 +230,8 @@ async function resolveVideoFile(opts: {
         mergedPath,
         String(selectedFormat.itag),
         ffmpegPath,
-        path.join(TEMP_DIR, "source")
+        path.join(TEMP_DIR, "source"),
+        selectedFormat.height
       )
     );
   } catch (err) {

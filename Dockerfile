@@ -61,7 +61,13 @@ RUN YTDLP_VERSION=$(cat .ytdlp-version | tr -d '[:space:]') && \
     chmod +x node_modules/youtube-dl-exec/bin/yt-dlp && \
     echo "yt-dlp ready: $(yt-dlp --version)" && \
     rm .ytdlp-version
-RUN pip3 install --no-cache-dir --break-system-packages -U bgutil-ytdlp-pot-provider
+# PO token plugin, pinned to the bgutil server version (docker-compose `bgutil`
+# service): plugin and server are released together and should match. The
+# import check fails the build if yt-dlp could not load it.
+ARG BGUTIL_VERSION=2.0.2
+RUN pip3 install --no-cache-dir --break-system-packages "bgutil-ytdlp-pot-provider==${BGUTIL_VERSION}" && \
+    python3 -c "import yt_dlp_plugins.extractor.getpot_bgutil_http" && \
+    echo "bgutil plugin ready: ${BGUTIL_VERSION}"
 
 # ── gallery-dl ───────────────────────────────────────────────────────────────
 COPY .gallery-dl-version .gallery-dl-version

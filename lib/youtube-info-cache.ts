@@ -98,11 +98,10 @@ export function getYtDlpInfo(videoId: string): Promise<YtDlpInfoJson> {
       canonicalYoutubeUrl(videoId),
       {
         dumpJson: true,
-        noWarnings: true,
         noCheckCertificates: true,
         noPlaylist: true,
         format: "bestvideo*+bestaudio*/best*",
-        addHeader: ["referer:youtube.com", "user-agent:googlebot"],
+        addHeader: ["referer:youtube.com"],
         ...getCookiesOpt(),
         ...getBgutilOpt(),
       },

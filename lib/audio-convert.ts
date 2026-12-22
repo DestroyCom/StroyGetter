@@ -9,14 +9,11 @@ const MAX_FILESIZE = process.env.MAX_FILESIZE ?? "8G";
 // YouTube-only module: getBgutilArgs() (PO token, proxy…) must never be used for TikTok/Twitch.
 const YT_DLP_FLAGS = [
   "--no-check-certificates",
-  "--no-warnings",
   "--no-playlist",
   "--max-filesize",
   MAX_FILESIZE,
   "--add-header",
   "referer:youtube.com",
-  "--add-header",
-  "user-agent:googlebot",
   "-f",
   "ba",
   "-o",

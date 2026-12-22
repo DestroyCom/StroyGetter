@@ -33,8 +33,8 @@ describe("extractVideoFormats", () => {
       ],
     });
     expect(formats).toEqual([
-      { itag: 137, qualityLabel: "1080p" },
-      { itag: 134, qualityLabel: "360p" },
+      { itag: 137, qualityLabel: "1080p", height: 1080 },
+      { itag: 134, qualityLabel: "360p", height: 360 },
     ]);
   });
 
@@ -46,5 +46,12 @@ describe("extractVideoFormats", () => {
 describe("buildMergeFormat", () => {
   it("prefers AAC audio so the MP4 merge is a stream copy", () => {
     expect(buildMergeFormat("137")).toBe("137+ba[ext=m4a]/137+ba[acodec^=mp4a]/137+ba");
+  });
+
+  it("falls back to the same height when the itag is no longer offered", () => {
+    expect(buildMergeFormat("137", 1080)).toBe(
+      "137+ba[ext=m4a]/137+ba[acodec^=mp4a]/137+ba" +
+        "/bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]"
+    );
   });
 });

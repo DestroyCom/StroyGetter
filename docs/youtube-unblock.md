@@ -48,3 +48,19 @@ docker compose exec stroygetter sh -c \
 ```
 
 A format table means the egress works. "Sign in to confirm" means that IP is flagged too.
+
+## Troubleshooting
+
+- **Is the PO token plugin loaded?** `yt-dlp -v` must list
+  `[pot] PO Token Providers: bgutil:http-2.0.2 (external)`. The image build fails if the
+  plugin can't be imported; keep `BGUTIL_VERSION` (Dockerfile) and the `bgutil` image tag equal.
+- **Few "Generating POT" lines in the bgutil logs is not a bug on its own:** yt-dlp only
+  asks for a token for clients that need one (web clients). Clients like `tv` don't.
+- **"Requested format is not available"** on a download: the itag listed earlier is no
+  longer offered (another client, or info cached up to `YOUTUBE_INFO_TTL_HOURS`). Downloads
+  now fall back to the best stream of the same height or lower. On the info fetch, it means
+  YouTube offered no playable formats at all: same root cause as the bot wall.
+- **Warnings are logged:** YouTube yt-dlp calls no longer pass `--no-warnings`, so alerts
+  such as "cookies are no longer valid" show up in the logs.
+- **No fake user agent:** the old `user-agent:googlebot` header was removed; announcing
+  Googlebot from a non-Google IP (WARP, home) is a red flag for YouTube.

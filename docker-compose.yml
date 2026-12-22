@@ -55,7 +55,8 @@ services:
 
   # PO token provider used by yt-dlp's bgutil plugin (already installed in the image).
   bgutil:
-    image: brainicism/bgutil-ytdlp-pot-provider
+    # Keep the tag equal to BGUTIL_VERSION in the Dockerfile (plugin version).
+    image: brainicism/bgutil-ytdlp-pot-provider:2.0.2
     container_name: stroygetter-bgutil
     profiles: [youtube]
     restart: unless-stopped
