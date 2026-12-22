@@ -165,10 +165,15 @@ export async function downloadAndConvertToMp3(
     // ffmpeg's error, since ffmpeg exits 0 on EOF and would keep a truncated file.
     let ytdlpError: Error | null = null;
     let stoppingYtdlp = false;
+    // finish() can run more than once (ffmpeg "error" then "close"): settle only once,
+    // since the blocked-check below defers reject() until stderr has ended.
+    let settled = false;
     const finish = (err?: Error) => {
       stoppingYtdlp = !!err;
       // On success, let yt-dlp report its own result (bounded by a grace period)
       void waitForExit(ytdlProc, !!err).then(({ killed }) => {
+        if (settled) return;
+        settled = true;
         const final =
           ytdlpError ??
           err ??
@@ -314,10 +319,15 @@ export async function downloadAudioWithFfmpegTags(
     // ffmpeg's error, since ffmpeg exits 0 on EOF and would keep a truncated file.
     let ytdlpError: Error | null = null;
     let stoppingYtdlp = false;
+    // finish() can run more than once (ffmpeg "error" then "close"): settle only once,
+    // since the blocked-check below defers reject() until stderr has ended.
+    let settled = false;
     const finish = (err?: Error) => {
       stoppingYtdlp = !!err;
       // On success, let yt-dlp report its own result (bounded by a grace period)
       void waitForExit(ytdlProc, !!err).then(({ killed }) => {
+        if (settled) return;
+        settled = true;
         const final =
           ytdlpError ??
           err ??
