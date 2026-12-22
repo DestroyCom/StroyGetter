@@ -359,7 +359,7 @@ export const VideoSelect = ({ source }: Props) => {
             <img
               src={videoData.thumbnail}
               alt={t("thumbnailAlt", { title: videoData.title })}
-              className="relative z-10 h-full max-h-[60vh] w-full object-cover lg:max-h-none"
+              className="relative z-10 h-full max-h-[max(60vh,56.25vw)] w-full object-cover lg:max-h-none"
             />
           ) : (
             <Film size={48} className="relative z-10 text-stroy-400" />
