@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { getLog } from "@/lib/request-context";
+import { isYoutubeBlockedText, YoutubeBlockedError } from "@/lib/youtube-blocked";
 import { getBgutilArgs } from "@/lib/ytdlp-bgutil";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
 import { getCookiesArgs } from "@/lib/ytdlp-cookies";
@@ -137,7 +138,11 @@ export async function downloadAndMergeToFile(
           reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
         } else if (code !== 0) {
           log.error({ exitCode: code, url, formatItag }, "yt-dlp exited with non-zero code");
-          reject(new Error(`yt-dlp exited with code ${code}`));
+          reject(
+            isYoutubeBlockedText(stderrLines.join("\n"))
+              ? new YoutubeBlockedError()
+              : new Error(`yt-dlp exited with code ${code}`)
+          );
         } else if (!fs.existsSync(tmpOut)) {
           reject(new Error("yt-dlp finished but the merged file is missing"));
         } else {

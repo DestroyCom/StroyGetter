@@ -209,6 +209,7 @@
     "errorQuotaPersonal": "You have reached your daily YouTube download limit. It keeps the service from being blocked by YouTube.",
     "errorQuotaGlobal": "The site has reached its hourly YouTube download limit, to avoid being blocked by YouTube. Try again later.",
     "errorQuotaBusy": "Too many YouTube downloads are running right now. Try again in a minute.",
+    "errorYoutubeBlocked": "YouTube is blocking our server right now (anti-bot check). Try again later, or use the free desktop app: it downloads from your own connection.",
     "quotaNativeCta": "Get the free desktop app: no limits, it downloads from your own connection.",
     "errorFetch": "An error occurred while fetching video info.",
     "errorAgeRestricted": "StroyGetter doesn't support private or age-restricted videos yet.",

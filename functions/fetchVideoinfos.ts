@@ -4,6 +4,7 @@ import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
 import type { VideoData } from "@/lib/types";
+import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
@@ -54,6 +55,9 @@ export const getVideoInfos = async (url: string) => {
     );
     if (/sign in to confirm your age/i.test(finalError)) {
       return { error: "AGE_RESTRICTED" };
+    }
+    if (isYoutubeBlockedError(err)) {
+      return { error: "YOUTUBE_BLOCKED" };
     }
     return { error: finalError };
   }

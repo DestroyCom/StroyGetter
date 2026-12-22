@@ -12,6 +12,11 @@ import { sanitizeFilename } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
 import type { FormatData } from "@/lib/types";
 import { downloadAndMergeToFile } from "@/lib/video-download";
+import {
+  isYoutubeBlockedError,
+  YoutubeBlockedError,
+  youtubeBlockedResponse,
+} from "@/lib/youtube-blocked";
 import { canonicalYoutubeUrl } from "@/lib/youtube-info-cache";
 import {
   consumeYoutubeQuota,
@@ -138,6 +143,10 @@ export async function GET(request: Request) {
       });
     } catch (err) {
       const totalMs = Date.now() - requestStart;
+      if (isYoutubeBlockedError(err)) {
+        log.warn({ url, quality, videoId, totalMs }, "YouTube is blocking the server (bot check)");
+        return youtubeBlockedResponse();
+      }
       log.error({ err, url, quality, videoId, totalMs }, "Video download failed");
       return new Response("An error occurred while processing", { status: 500 });
     }
@@ -185,6 +194,7 @@ async function resolveVideoFile(opts: {
   try {
     info = await getVideoSummary(videoId);
   } catch (err) {
+    if (isYoutubeBlockedError(err)) throw new YoutubeBlockedError();
     log.error({ err, videoId }, "Failed to fetch video info");
     return { kind: "error", status: 500, body: "An error occurred while processing" };
   }

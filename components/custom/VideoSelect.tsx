@@ -26,6 +26,13 @@ const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? 
 
 type QuotaReason = "global" | "personal" | "busy";
 
+/** Thrown when YouTube's anti-bot check blocks the server. */
+class YoutubeBlockedError extends Error {
+  constructor() {
+    super("YOUTUBE_BLOCKED");
+  }
+}
+
 /** Thrown when the server refuses a YouTube download because a quota is reached. */
 class QuotaError extends Error {
   constructor(readonly reason: QuotaReason) {
@@ -40,6 +47,15 @@ async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
     return body.error === "YOUTUBE_QUOTA" && body.reason ? body.reason : null;
   } catch {
     return null;
+  }
+}
+
+async function isYoutubeBlockedResponse(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    return body.error === "YOUTUBE_BLOCKED";
+  } catch {
+    return false;
   }
 }
 
@@ -184,7 +200,9 @@ export const VideoSelect = ({ source }: Props) => {
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
-                : value.error;
+                : value.error === "YOUTUBE_BLOCKED"
+                  ? t("errorYoutubeBlocked")
+                  : value.error;
           track("error_displayed", { type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -282,6 +300,9 @@ export const VideoSelect = ({ source }: Props) => {
       // Errors still surface here as HTTP errors.
       const res = await fetch(`${apiUrl}&prepare=1`);
       if (!res.ok) {
+        if (res.status === 503 && (await isYoutubeBlockedResponse(res.clone()))) {
+          throw new YoutubeBlockedError();
+        }
         const quotaReason = await readQuotaReason(res);
         throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
       }
@@ -325,6 +346,10 @@ export const VideoSelect = ({ source }: Props) => {
               : t("errorQuotaBusy");
         track("error_displayed", { type: "quota_error", message: e.reason });
         setDownloadError(message);
+        setShowNativeCta(true);
+      } else if (e instanceof YoutubeBlockedError) {
+        track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
+        setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
       } else {
         track("error_displayed", { type: "download_error", message: t("errorDownload") });
