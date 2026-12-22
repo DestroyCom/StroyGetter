@@ -64,7 +64,7 @@ A format table means the egress works. "Sign in to confirm" means that IP is fla
   for download"_, YouTube served no playable stream at all. That is the bot block (the shape
   it takes when cookies are sent) and is reported as `YOUTUBE_BLOCKED`. Without that warning,
   the itag listed earlier is no longer offered (another client, or info cached up to
-  `YOUTUBE_INFO_TTL_HOURS`); downloads fall back to the best stream of the same height or lower.
+  `YOUTUBE_INFO_TTL_HOURS`); downloads fall back to another stream of the same height.
 - **Warnings are logged:** YouTube yt-dlp calls no longer pass `--no-warnings`, so alerts
   such as "cookies are no longer valid" show up in the logs.
 - **No fake user agent:** the old `user-agent:googlebot` header was removed; announcing

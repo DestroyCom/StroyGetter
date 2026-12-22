@@ -84,7 +84,7 @@ function logProcessStderr(
   stream: NodeJS.ReadableStream,
   label: string,
   log: ReturnType<typeof getLog>
-): () => string {
+): () => Promise<string> {
   const chunks: Buffer[] = [];
   stream.on("data", (d: Buffer) => chunks.push(d));
   stream.on("end", () => {
@@ -113,7 +113,17 @@ function logProcessStderr(
       }
     }
   });
-  return () => Buffer.concat(chunks).toString();
+  // yt-dlp can fire "exit" before its last stderr chunks are read: wait for the
+  // stream to end (bounded) before reading it, so the error line is there.
+  const ended = new Promise<void>((resolve) => {
+    stream.once("end", resolve);
+    stream.once("close", resolve);
+    stream.once("error", () => resolve());
+  });
+  return async () => {
+    await Promise.race([ended, new Promise((r) => setTimeout(r, 2_000).unref())]);
+    return Buffer.concat(chunks).toString();
+  };
 }
 
 /** Plain audio download → MP3 (no tags). Used by the library-ready pipeline. */
@@ -155,16 +165,24 @@ export async function downloadAndConvertToMp3(
     // ffmpeg's error, since ffmpeg exits 0 on EOF and would keep a truncated file.
     let ytdlpError: Error | null = null;
     let stoppingYtdlp = false;
+    // finish() can run more than once (ffmpeg "error" then "close"): settle only once,
+    // since the blocked-check below defers reject() until stderr has ended.
+    let settled = false;
     const finish = (err?: Error) => {
       stoppingYtdlp = !!err;
       // On success, let yt-dlp report its own result (bounded by a grace period)
       void waitForExit(ytdlProc, !!err).then(({ killed }) => {
+        if (settled) return;
+        settled = true;
         const final =
           ytdlpError ??
           err ??
           (killed ? new Error("yt-dlp did not exit after ffmpeg finished") : undefined);
-        if (final) reject(isYoutubeBlockedText(ytdlpStderr()) ? new YoutubeBlockedError() : final);
-        else resolve();
+        if (final) {
+          void ytdlpStderr().then((text) =>
+            reject(isYoutubeBlockedText(text) ? new YoutubeBlockedError() : final)
+          );
+        } else resolve();
       });
     };
     ytdlProc.on("exit", (code, signal) => {
@@ -301,16 +319,24 @@ export async function downloadAudioWithFfmpegTags(
     // ffmpeg's error, since ffmpeg exits 0 on EOF and would keep a truncated file.
     let ytdlpError: Error | null = null;
     let stoppingYtdlp = false;
+    // finish() can run more than once (ffmpeg "error" then "close"): settle only once,
+    // since the blocked-check below defers reject() until stderr has ended.
+    let settled = false;
     const finish = (err?: Error) => {
       stoppingYtdlp = !!err;
       // On success, let yt-dlp report its own result (bounded by a grace period)
       void waitForExit(ytdlProc, !!err).then(({ killed }) => {
+        if (settled) return;
+        settled = true;
         const final =
           ytdlpError ??
           err ??
           (killed ? new Error("yt-dlp did not exit after ffmpeg finished") : undefined);
-        if (final) reject(isYoutubeBlockedText(ytdlpStderr()) ? new YoutubeBlockedError() : final);
-        else resolve();
+        if (final) {
+          void ytdlpStderr().then((text) =>
+            reject(isYoutubeBlockedText(text) ? new YoutubeBlockedError() : final)
+          );
+        } else resolve();
       });
     };
     ytdlProc.on("exit", (code, signal) => {
