@@ -108,7 +108,7 @@ COPY --from=builder --chown=nextjs:nodejs \
     /app/node_modules/.pnpm/sonic-boom@4.2.1/node_modules/sonic-boom \
     ./node_modules/sonic-boom
 COPY --from=builder --chown=nextjs:nodejs \
-    /app/node_modules/.pnpm/thread-stream@4.2.0/node_modules/thread-stream \
+    /app/node_modules/.pnpm/thread-stream@4.2.1/node_modules/thread-stream \
     ./node_modules/thread-stream
 COPY --from=builder --chown=nextjs:nodejs \
     /app/node_modules/.pnpm/on-exit-leak-free@2.1.2/node_modules/on-exit-leak-free \
@@ -126,7 +126,7 @@ COPY --from=builder --chown=nextjs:nodejs \
     /app/node_modules/.pnpm/safe-stable-stringify@2.5.0/node_modules/safe-stable-stringify \
     ./node_modules/safe-stable-stringify
 COPY --from=builder --chown=nextjs:nodejs \
-    /app/node_modules/.pnpm/process-warning@5.0.0/node_modules/process-warning \
+    /app/node_modules/.pnpm/process-warning@5.1.1/node_modules/process-warning \
     ./node_modules/process-warning
 
 # Migration tooling in an isolated directory (avoids conflicts with standalone).
