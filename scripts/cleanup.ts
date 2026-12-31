@@ -5,15 +5,15 @@ import cron from "node-cron";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { TEMP_DIR } from "@/lib/route-utils";
+import { deleteExpiredLinks } from "@/lib/stored-links";
 import { sweepOrphanFiles } from "@/lib/temp-sweep";
 
 const log = logger.child({ module: "cleanup" });
 
-const DEFAULT_CLEANUP_INTERVAL = process.env.NODE_ENV === "production" ? "7" : "1";
-const CLEANUP_INTERVAL = process.env.CLEANUP_INTERVAL || DEFAULT_CLEANUP_INTERVAL;
+const CLEANUP_INTERVAL = process.env.CLEANUP_INTERVAL || "1";
 const INTERVAL_DAYS = parseInt(CLEANUP_INTERVAL, 10);
 
-const DEFAULT_CRON = process.env.NODE_ENV === "production" ? "0 0 * * *" : "*/1 * * * *";
+const DEFAULT_CRON = process.env.NODE_ENV === "production" ? "0 * * * *" : "*/1 * * * *";
 const CRON = process.env.CRON || DEFAULT_CRON;
 
 export const initializeCleanup = async () => {
@@ -107,6 +107,13 @@ export const initializeCleanup = async () => {
       if (mediaCleared) log.info({ cleared: mediaCleared }, "Expired TikTok/Twitch info cleared");
     } catch (err) {
       log.error({ err }, "Failed to clear expired video info");
+    }
+
+    try {
+      const linksDeleted = await deleteExpiredLinks();
+      if (linksDeleted) log.info({ linksDeleted }, "Expired links and titles deleted");
+    } catch (err) {
+      log.error({ err }, "Failed to delete expired links");
     } finally {
       log.info(
         {
