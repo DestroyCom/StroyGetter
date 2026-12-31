@@ -233,9 +233,6 @@
     "eduCardTiktok3Desc": "Sem marca d'água e Com marca d'água entregam o vídeo MP4 completo. Áudio extrai apenas a trilha sonora e exporta como MP3.",
     "twitchCodecNote": "Os clipes recentes da Twitch estão em H.265 (HEVC), que alguns PCs com Windows e navegadores não conseguem reproduzir. Se o seu não abrir, experimente o VLC, que é gratuito.",
     "twitchPollQuestion": "Você usaria uma versão em H.264? Ela funciona em qualquer lugar, mas demora mais para ficar pronta.",
-    "twitchPollYes": "Sim",
-    "twitchPollNo": "Não",
-    "twitchPollThanks": "Obrigado pela resposta!",
     "formatTwitchVideo": "Vídeo",
     "formatTwitchVideoSub": "MP4 · qualidade fonte",
     "formatTwitchAudio": "Áudio MP3",
@@ -248,6 +245,11 @@
     "eduCardTwitch3Desc": "O export MP3 remove a faixa de vídeo e exporta o áudio do stream a 192 kbps — útil para podcasts, streams de música ou ouvir em movimento.",
     "formatWav": "Áudio WAV",
     "formatWavSub": "PCM 16 bits · 44,1 kHz"
+  },
+  "featurePoll": {
+    "yes": "Sim",
+    "no": "Não",
+    "thanks": "Obrigado pela resposta!"
   },
   "footer": {
     "tagline": "Ferramenta open source e gratuita para baixar do YouTube & TikTok. Sem cadastro, sem anúncios, sem instalações. Baixe vídeos em MP4 ou áudio em MP3 direto no navegador.",

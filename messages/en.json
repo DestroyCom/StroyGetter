@@ -233,9 +233,6 @@
     "eduCardTiktok3Desc": "No watermark and Watermark give you the full MP4 video. Audio strips the sound track and exports it as a plain MP3.",
     "twitchCodecNote": "Recent Twitch clips are in H.265 (HEVC), which some Windows PCs and browsers can't play. If yours doesn't open, try VLC, which is free.",
     "twitchPollQuestion": "Would you use an H.264 version? It plays everywhere, but takes longer to prepare.",
-    "twitchPollYes": "Yes",
-    "twitchPollNo": "No",
-    "twitchPollThanks": "Thanks for your answer!",
     "formatTwitchVideo": "Video",
     "formatTwitchVideoSub": "MP4 · source quality",
     "formatTwitchAudio": "Audio MP3",
@@ -248,6 +245,11 @@
     "eduCardTwitch3Desc": "Audio MP3 strips the video track and exports the stream audio as a 192 kbps MP3 — useful for podcasts, music streams, or just listening on the go.",
     "formatWav": "WAV audio",
     "formatWavSub": "PCM 16-bit · 44.1 kHz"
+  },
+  "featurePoll": {
+    "yes": "Yes",
+    "no": "No",
+    "thanks": "Thanks for your answer!"
   },
   "footer": {
     "tagline": "Free, open-source YouTube & TikTok downloader. No signup, no ads, no installs. Download MP4 video or MP3 audio directly from your browser.",
