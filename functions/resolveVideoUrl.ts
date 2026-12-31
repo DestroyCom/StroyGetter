@@ -3,11 +3,13 @@
 import { getInnertube } from "@/lib/innertube";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
+import { isSoundcloudUrl, normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 
 /**
  * Resolves a raw user input to a canonical video URL.
  * - Valid YouTube URL → returned as-is
  * - Valid TikTok URL  → returned as-is
+ * - SoundCloud track  → canonical track URL (playlists and profiles are refused)
  * - Anything else    → treated as a YouTube search query via innertube
  */
 export const resolveVideoUrl = async (query: string): Promise<string> => {
@@ -26,6 +28,13 @@ export const resolveVideoUrl = async (query: string): Promise<string> => {
   if (source === "twitch") {
     if (!siteConfig.enableTwitch) throw new Error("TWITCH_DISABLED");
     return trimmed;
+  }
+
+  if (isSoundcloudUrl(trimmed)) {
+    if (!siteConfig.enableSoundcloud) throw new Error("SOUNDCLOUD_DISABLED");
+    const trackUrl = normalizeSoundcloudTrackUrl(trimmed);
+    if (!trackUrl) throw new Error("SOUNDCLOUD_NOT_TRACK");
+    return trackUrl;
   }
 
   if (twitch_is_vod(trimmed)) throw new Error("TWITCH_VOD_DISABLED");

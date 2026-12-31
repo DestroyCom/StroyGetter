@@ -44,7 +44,7 @@ YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refus
 ```
 
 - Applies to `/api/download/video`, `/api/download/audio` (MP3/WAV) and `/api/download/audio-library-ready`.
-- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued), and TikTok/Twitch.
+- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued), and TikTok/Twitch/SoundCloud.
 - A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube). A request refused by the queue, or cancelled before its download started, gets both slots back.
 - The per-IP quota uses the client IP from `X-Forwarded-For` / `X-Real-IP`: run behind a reverse proxy that overwrites these headers and keep the app port unreachable from outside, or a caller can pick which daily bucket is charged. The global quota applies either way.
 - Refusals return `429` (`reason: "personal" | "global"`) or `503` (`reason: "busy"`) with `Retry-After` and `{ error: "YOUTUBE_QUOTA", reason, retryAfterSec }`. The UI shows a message and a link to `/app`.

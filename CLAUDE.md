@@ -33,6 +33,8 @@ pnpm test:watch      # Watch mode
 
 **TikTok post type detection**: `lib/tiktok-detect.ts` → `detectTiktokType(url)`. Uses URL pattern matching for `/video/` or `/photo/` paths; HTTP HEAD redirect follow for short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
 
+**SoundCloud**: single tracks only (no playlists), one route `/api/download/soundcloud?format=mp3|wav|library-ready`. Tags come from SoundCloud itself; lookups only add the album (exact match) and lyrics. "Preview" formats (30 s extracts of Go+ tracks) are refused, never served.
+
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
 
 **Temp directory structure**: Dev uses `./temp/{source,cached}`, production uses `/temp/stroygetter/{source,cached}`. Created automatically on first request via `initializeConf()`.

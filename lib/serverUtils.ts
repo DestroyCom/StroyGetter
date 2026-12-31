@@ -4,6 +4,8 @@ import * as os from "node:os";
 import path from "node:path";
 import { create as createYoutubeDl } from "youtube-dl-exec";
 import { logger } from "@/lib/logger";
+import { normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
+import type { VideoSource } from "@/lib/types";
 import { initializeCleanup } from "@/scripts/cleanup";
 
 const log = logger.child({ module: "server-utils" });
@@ -153,10 +155,11 @@ export function twitch_validate(url: string): "video" | false {
   return false;
 }
 
-export function detectSource(url: string): "youtube" | "tiktok" | "twitch" | null {
+export function detectSource(url: string): VideoSource | null {
   if (yt_validate(url)) return "youtube";
   if (tiktok_validate(url)) return "tiktok";
   if (twitch_validate(url)) return "twitch";
+  if (normalizeSoundcloudTrackUrl(url)) return "soundcloud";
   return null;
 }
 

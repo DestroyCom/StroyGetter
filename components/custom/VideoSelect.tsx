@@ -16,7 +16,7 @@ import {
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import type { TikTokPhotoData, VideoData } from "@/lib/types";
+import type { TikTokPhotoData, VideoData, VideoSource } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
@@ -65,7 +65,7 @@ type TwitchFmt = "twitch-video" | "twitch-audio";
 type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt;
 
 interface Props {
-  source: "youtube" | "tiktok" | "twitch";
+  source: VideoSource;
 }
 
 export const VideoSelect = ({ source }: Props) => {
@@ -122,8 +122,15 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
-  const FORMAT_TABS =
-    source === "tiktok" ? TIKTOK_TABS : source === "twitch" ? TWITCH_TABS : YOUTUBE_TABS;
+  // SoundCloud is audio only: same outputs as YouTube, minus the video
+  const SOUNDCLOUD_TABS = YOUTUBE_TABS.filter((tab) => tab.id !== "mp4");
+
+  const FORMAT_TABS = {
+    youtube: YOUTUBE_TABS,
+    tiktok: TIKTOK_TABS,
+    twitch: TWITCH_TABS,
+    soundcloud: SOUNDCLOUD_TABS,
+  }[source];
 
   const EDU_CARDS =
     source === "tiktok"
@@ -138,14 +145,22 @@ export const VideoSelect = ({ source }: Props) => {
             { title: t("eduCardTwitch2Title"), desc: t("eduCardTwitch2Desc") },
             { title: t("eduCardTwitch3Title"), desc: t("eduCardTwitch3Desc") },
           ]
-        : [
-            { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-            { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-            { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-          ];
+        : source === "soundcloud"
+          ? [
+              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+              { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
+              { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+            ]
+          : [
+              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+              { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+              { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+            ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
-  const requestedFmt = YOUTUBE_TABS.find((tab) => tab.id === searchParams.get("format"))?.id;
+  const requestedFmt = (source === "soundcloud" ? SOUNDCLOUD_TABS : YOUTUBE_TABS).find(
+    (tab) => tab.id === searchParams.get("format")
+  )?.id;
   const defaultFmt: Fmt =
     source === "tiktok"
       ? "tiktok-no-watermark"
@@ -202,7 +217,13 @@ export const VideoSelect = ({ source }: Props) => {
                 ? t("errorTwitchVodDisabled")
                 : value.error === "YOUTUBE_BLOCKED"
                   ? t("errorYoutubeBlocked")
-                  : value.error;
+                  : value.error === "SOUNDCLOUD_NOT_TRACK"
+                    ? t("errorSoundcloudNotTrack")
+                    : value.error === "SOUNDCLOUD_PROTECTED"
+                      ? t("errorSoundcloudProtected")
+                      : value.error === "SOUNDCLOUD_NOT_FOUND"
+                        ? t("errorSoundcloudNotFound")
+                        : value.error;
           track("error_displayed", { type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -282,7 +303,8 @@ export const VideoSelect = ({ source }: Props) => {
       const encoded = encodeURIComponent(videoUrl);
       let apiUrl: string;
 
-      if (fmt === "mp3") apiUrl = `/api/download/audio?url=${encoded}`;
+      if (source === "soundcloud") apiUrl = `/api/download/soundcloud?url=${encoded}&format=${fmt}`;
+      else if (fmt === "mp3") apiUrl = `/api/download/audio?url=${encoded}`;
       else if (fmt === "wav") apiUrl = `/api/download/audio?url=${encoded}&format=wav`;
       else if (fmt === "library-ready") apiUrl = `/api/download/audio-library-ready?url=${encoded}`;
       else if (fmt === "mp4") apiUrl = `/api/download/video?url=${encoded}&quality=${selectedItag}`;
@@ -508,15 +530,27 @@ export const VideoSelect = ({ source }: Props) => {
             </div>
           )}
 
-          {/* Library Ready callout — YouTube only */}
+          {/* Library Ready callout */}
           {fmt === "library-ready" && (
             <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-stroy-700 p-4 sm:grid sm:grid-cols-[56px_1fr_auto] sm:items-center sm:gap-4">
               <div className="hidden size-14 items-center justify-center rounded-lg border border-white/10 bg-stroy-900 text-2xl text-white/40 sm:flex">
                 ♪
               </div>
               <div>
-                <p className="mb-1 text-sm font-bold">{t("libraryReadyCalloutTitle")}</p>
-                <p className="text-xs leading-snug text-white/70">{t("libraryReadyCalloutDesc")}</p>
+                <p className="mb-1 text-sm font-bold">
+                  {t(
+                    source === "soundcloud"
+                      ? "soundcloudLibraryReadyTitle"
+                      : "libraryReadyCalloutTitle"
+                  )}
+                </p>
+                <p className="text-xs leading-snug text-white/70">
+                  {t(
+                    source === "soundcloud"
+                      ? "soundcloudLibraryReadyDesc"
+                      : "libraryReadyCalloutDesc"
+                  )}
+                </p>
               </div>
               <div className="flex flex-row gap-3 font-mono text-[10px] text-white/55 sm:flex-col sm:gap-1 sm:whitespace-nowrap">
                 <span className="before:mr-1 before:text-stroy-200 before:content-['✓']">

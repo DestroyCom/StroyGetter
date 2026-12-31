@@ -8,6 +8,7 @@ import { useDownloadState } from "@/components/custom/FetchPageShell";
 import { resolveVideoUrl } from "@/functions/resolveVideoUrl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
+import { isSoundcloudUrl, normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 
 type DisabledMessage = { text: string; href?: string };
 
@@ -15,10 +16,11 @@ type DisabledMessages = {
   youtube?: DisabledMessage;
   tiktok?: DisabledMessage;
   twitch?: DisabledMessage;
+  soundcloud?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
-  v.includes("youtube.com") || v.includes("youtu.be") || v.includes("tiktok.com");
+  ["youtube.com", "youtu.be", "tiktok.com", "soundcloud.com"].some((host) => v.includes(host));
 
 export const GetterInput = ({
   disabledMessages,
@@ -40,6 +42,7 @@ export const GetterInput = ({
     "/youtube-to-wav",
     "/tiktok",
     "/twitch",
+    "/soundcloud",
     "/",
   ].includes(pathname)
     ? pathname
@@ -67,7 +70,13 @@ export const GetterInput = ({
     if (msg === "YOUTUBE_DISABLED" && disabledMessages?.youtube) return disabledMessages.youtube;
     if (msg === "TIKTOK_DISABLED" && disabledMessages?.tiktok) return disabledMessages.tiktok;
     if (msg === "TWITCH_DISABLED" && disabledMessages?.twitch) return disabledMessages.twitch;
-    if (["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED"].includes(msg))
+    if (msg === "SOUNDCLOUD_DISABLED" && disabledMessages?.soundcloud)
+      return disabledMessages.soundcloud;
+    if (
+      ["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED", "SOUNDCLOUD_DISABLED"].includes(
+        msg
+      )
+    )
       return { text: t("errorPlatformDisabled") };
     return { text: t("errorNotFound") };
   };
@@ -76,6 +85,13 @@ export const GetterInput = ({
     // e.g. pasting an empty clipboard: nothing to resolve, don't call the server
     if (!value.trim()) {
       setError({ text: t("errorEmpty") });
+      return;
+    }
+    // Checked here too: in production, Next.js hides the message of errors thrown by
+    // server actions, so SOUNDCLOUD_NOT_TRACK would show up as "no video found".
+    if (isSoundcloudUrl(value) && !normalizeSoundcloudTrackUrl(value)) {
+      track("search_error", { query: value, error_type: "SOUNDCLOUD_NOT_TRACK" });
+      setError({ text: t("errorSoundcloudNotTrack") });
       return;
     }
     setError(null);

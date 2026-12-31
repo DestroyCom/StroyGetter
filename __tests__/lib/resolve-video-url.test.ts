@@ -20,4 +20,17 @@ describe("resolveVideoUrl", () => {
     );
     expect(search).toHaveBeenCalledWith("some song", { type: "video" });
   });
+
+  it("returns the canonical SoundCloud track URL, without tracking params", async () => {
+    await expect(resolveVideoUrl("https://soundcloud.com/a/b?si=1&utm_source=x")).resolves.toBe(
+      "https://soundcloud.com/a/b"
+    );
+  });
+
+  it("refuses a SoundCloud playlist instead of searching it on YouTube", async () => {
+    await expect(resolveVideoUrl("https://soundcloud.com/a/sets/b")).rejects.toThrow(
+      "SOUNDCLOUD_NOT_TRACK"
+    );
+    expect(search).not.toHaveBeenCalled();
+  });
 });
