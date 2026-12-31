@@ -9,7 +9,7 @@ export const CLIENT_MESSAGE_NAMESPACES = [
   "featurePoll",
   "getterInput",
   "nav",
-  "tiktokPhoto",
+  "postSlider",
   "videoSelect",
 ] as const;
 

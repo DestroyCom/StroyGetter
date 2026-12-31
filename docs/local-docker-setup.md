@@ -79,7 +79,7 @@ services:
       - SITE_URL=http://localhost:3002
       - DATABASE_URL=file:/temp/stroygetter/database/local.db
       - LOG_LEVEL=info
-      - CLEANUP_INTERVAL=7
+      - CLEANUP_INTERVAL=1
     volumes:
       - ./data:/temp/stroygetter:rw
       - ./logs:/logs:rw
@@ -112,8 +112,8 @@ The app is available at **[http://localhost:3002](http://localhost:3002)**.
 | ------------------ | ------------------------------------------ | ----------------------------------------------------------------- |
 | `DATABASE_URL`     | `file:/temp/stroygetter/database/local.db` | SQLite path (required)                                            |
 | `SITE_URL`         | `http://localhost:3002`                    | Canonical base URL (sitemap, OpenGraph)                           |
-| `CLEANUP_INTERVAL` | `7`                                        | File retention in days                                            |
-| `CRON`             | `0 0 * * *`                                | Cleanup schedule (cron syntax)                                    |
+| `CLEANUP_INTERVAL` | `1`                                        | File retention in days                                            |
+| `CRON`             | `0 * * * *`                                | Cleanup schedule (cron syntax)                                    |
 | `MAX_FILESIZE`     | `8G`                                       | Max size per yt-dlp stream (`--max-filesize`)                     |
 | `LOG_LEVEL`        | `info`                                     | Pino log level: `trace` `debug` `info` `warn` `error`             |
 | `COOKIES_PATH`     | _(unset)_                                  | Path to a Netscape-format cookies file (age-restricted videos)    |
@@ -122,6 +122,7 @@ The app is available at **[http://localhost:3002](http://localhost:3002)**.
 | `ENABLE_YOUTUBE`   | `true`                                     | Set to `false` to disable YouTube search and downloads            |
 | `ENABLE_TIKTOK`    | `true`                                     | Set to `false` to disable TikTok search and downloads             |
 | `ENABLE_TWITCH`    | `true`                                     | Set to `false` to disable Twitch search and downloads             |
+| `ENABLE_SOUNDCLOUD` | `true`                                    | Set to `false` to disable SoundCloud search and downloads         |
 | `ENABLE_TWITTER`   | `true`                                     | Set to `false` to disable X (Twitter) downloads                   |
 
 Add any variable you want to customize to the `environment:` section of your `docker-compose.yml`.

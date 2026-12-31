@@ -4,8 +4,9 @@ All vars are **server-only runtime** — no `NEXT_PUBLIC_*`. Configure in docker
 
 ```env
 DATABASE_URL=file:./database/dev.db   # SQLite path (required)
-CLEANUP_INTERVAL=7                    # Days before file expiry (default: 7 prod, 1 dev). Also the age after which cached/ files with no DB row are deleted; source/ leftovers go after 1 h.
-CRON=0 0 * * *                        # Cleanup schedule (default: daily prod, every min dev)
+CLEANUP_INTERVAL=1                    # Days before file expiry (default: 1). Also the age after which cached/ files with no DB row are deleted; source/ leftovers go after 1 h.
+LINK_RETENTION_HOURS=24               # Hours before the link and title of a video are deleted from the database, once it has no cached file and no recent info (default: 24, 0 = never).
+CRON=0 * * * *                        # Cleanup schedule (default: hourly prod, every min dev). What expires is deleted at the next run.
 MAX_FILESIZE=8G                       # Max size per yt-dlp stream (default: 8G). Passed as --max-filesize to yt-dlp.
 COOKIES_PATH=/run/secrets/cookies.txt # Optional. Netscape-format cookies file for age-restricted videos. Mount via Docker secret/volume.
 BGUTIL_BASE_URL=http://bgutil:4416   # Optional. bgutil PO token provider server (YouTube). See docs/youtube-unblock.md.
@@ -31,7 +32,7 @@ RATE_LIMIT_WINDOW_S=60                # Window of the per-IP API rate limit, in 
 
 ### Sources on / off
 
-Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE`, `TWITCH` or `TWITTER` (X).
+Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE`, `TWITCH`, `INSTAGRAM`, `SOUNDCLOUD` or `TWITTER` (X).
 
 ```env
 ENABLE_TIKTOK=true                    # "false" turns the source off.
@@ -54,16 +55,16 @@ YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refus
 ```
 
 - Applies to `/api/download/video`, `/api/download/audio` (MP3/WAV) and `/api/download/audio-library-ready`.
-- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued). TikTok, Twitch and X have their own limits, below.
+- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued). The other sources have their own limits, below.
 - A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube). A request refused by the queue, or cancelled before its download started, gets both slots back.
 - The per-IP quota uses the client IP from `X-Forwarded-For` / `X-Real-IP`: run behind a reverse proxy that overwrites these headers and keep the app port unreachable from outside, or a caller can pick which daily bucket is charged. The global quota applies either way.
 - Refusals return `429` (`reason: "personal" | "global"`) or `503` (`reason: "busy"`) with `Retry-After` and `{ error: "YOUTUBE_QUOTA", reason, retryAfterSec }`. The UI shows a message and a link to `/app`.
 - Counters live in memory: a container restart resets them.
 - Start low and raise slowly: YouTube does not publish its thresholds.
 
-### TikTok, Twitch and X limits
+### TikTok, Twitch, X, Instagram and SoundCloud limits
 
-Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_` for Twitch, or `TWITTER_` for X. Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
+Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_`, `TWITTER_` (X), `INSTAGRAM_` or `SOUNDCLOUD_` (the last two have no `_INFO_TTL_HOURS`). Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
 
 ```env
 TIKTOK_QUOTA_ENABLED=true             # Default on. "false" turns quotas, queue and spacing all off, whatever the values below.
@@ -77,5 +78,20 @@ TIKTOK_INFO_TTL_HOURS=24              # How long post info is reused from SQLite
 ```
 
 - Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached (that conversion still takes a download slot).
+- SoundCloud files are not cached yet: every SoundCloud download counts.
 - Refusals use the same statuses as YouTube, with `{ error: "DOWNLOAD_QUOTA", reason, retryAfterSec }`.
 - Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404), `MEDIA_NO_VIDEO` (404, X), `MEDIA_MISSING_OR_BLOCKED` (404, TikTok gives the same answer for a deleted post and a blocked IP) or `SOURCE_BLOCKED` (503).
+
+### Instagram lookups
+
+Instagram limits how many posts can be viewed without an account from one IP, so lookups are capped on top of the download limits above.
+
+```env
+INSTAGRAM_MAX_PER_HOUR=60             # Max posts looked up on Instagram per sliding hour, all users together. 0 = no limit. Also off when INSTAGRAM_QUOTA_ENABLED=false.
+INSTAGRAM_COOLDOWN_S=900              # After Instagram blocks the server, wait this long before asking again. 0 = no pause.
+```
+
+- A post is looked up once and kept in memory for 30 min; downloading its files does not count here.
+- Photos are streamed straight from Instagram's CDN: they only fall under the per-IP API rate limit.
+- `COOKIES_PATH` is also passed to Instagram calls. Don't put an Instagram session in that file: every visitor's download would run as that account, which can get it banned.
+- See [instagram.md](instagram.md) for what is supported.

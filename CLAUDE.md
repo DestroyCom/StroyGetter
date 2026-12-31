@@ -1,6 +1,6 @@
 # StroyGetter (Next.js 16, pnpm)
 
-Next.js 16 video downloader (YouTube, TikTok, Twitch, X). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
+Next.js 16 video downloader (YouTube, TikTok, Twitch, Instagram, SoundCloud, X). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
 
 ## Reference Docs
 
@@ -10,6 +10,7 @@ Next.js 16 video downloader (YouTube, TikTok, Twitch, X). Downloads streams via 
 | [Environment Variables](docs/env-vars.md) | Configuration docker-compose / runtime |
 | [i18n Guide](docs/i18n-guide.md)          | Ajouter une nouvelle locale            |
 | [Deployment](docs/deployment.md)          | Release pipeline, Docker, CI           |
+| [Instagram](docs/instagram.md)             | Posts supportés, blocage Instagram, tests |
 | [YouTube unblock](docs/youtube-unblock.md) | Bot wall YouTube, proxy, WARP, PO token |
 | [Test environments](docs/test-env.md)     | Tester une PR à la main, rapport de test |
 
@@ -35,7 +36,11 @@ pnpm test:env up 285 # Isolated Docker environment for a PR (/test-env skill)
 
 **TikTok post type detection**: `lib/media-ref.ts` → `resolveTiktokRef(url)`. Reads `/video/` or `/photo/` from the URL; follows the redirects of short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
 
+**SoundCloud**: single tracks only (no playlists), one route `/api/download/soundcloud?format=mp3|wav|library-ready`. Tags come from SoundCloud itself; lookups only add the album (exact match) and lyrics. "Preview" formats (30 s extracts of Go+ tracks) are refused, never served.
+
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
+
+**Instagram**: every yt-dlp call goes through `lib/instagram-client.ts` (one lookup per post, hourly limit, cooldown once blocked). No account. Images must go through `/api/download/instagram-image` (Instagram's CDN forbids cross-origin display). Multi-item posts (Instagram, TikTok photos) render with `components/custom/PostSlider.tsx`.
 
 **X (Twitter)**: `lib/twitter.ts`, videos and GIFs of public posts only, no account. Same pipeline as TikTok / Twitch. yt-dlp always gets `TWITTER_YTDLP_ARGS` / `TWITTER_YTDLP_OPT`: `--use-extractors twitter` stops yt-dlp from following links found in a post (SSRF). Never pass `COOKIES_PATH` cookies: visitors would see through the operator's X account.
 

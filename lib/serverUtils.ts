@@ -4,7 +4,9 @@ import * as os from "node:os";
 import path from "node:path";
 import { create as createYoutubeDl } from "youtube-dl-exec";
 import { logger } from "@/lib/logger";
+import { normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 import { canonicalTwitterUrl } from "@/lib/twitter";
+import type { VideoSource } from "@/lib/types";
 import { initializeCleanup } from "@/scripts/cleanup";
 
 const log = logger.child({ module: "server-utils" });
@@ -154,10 +156,36 @@ export function twitch_validate(url: string): "video" | false {
   return false;
 }
 
-export function detectSource(url: string): "youtube" | "tiktok" | "twitch" | "twitter" | null {
+// Posts, reels and IGTV, with or without the username, plus app share links (/share/reel/…).
+// /reels/audio/ID is a sound page, not a post.
+const instagram_post_pattern =
+  /^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|tv|reels?(?!\/audio(?:\/|$)))\/([\w-]+)/;
+const instagram_host_pattern = /^https:\/\/(?:www\.)?instagram\.com(?:\/|$)/;
+
+export function instagram_validate(url: string): "post" | false {
+  return instagram_post_pattern.test(url.trim()) ? "post" : false;
+}
+
+/** Instagram link we can't download: profile, story, highlight, sound page… */
+export function instagram_is_unsupported(url: string): boolean {
+  return instagram_host_pattern.test(url.trim()) && !instagram_validate(url);
+}
+
+/** One URL per post, without username or tracking params — used as cache key. */
+export function canonicalInstagramUrl(url: string): string {
+  const u = url.trim();
+  const id = u.match(instagram_post_pattern)?.[1];
+  // Share links hold their own ID, only Instagram can resolve it: keep the path.
+  if (!id || /instagram\.com\/share\//.test(u)) return u.split(/[?#]/)[0];
+  return `https://www.instagram.com/p/${id}/`;
+}
+
+export function detectSource(url: string): VideoSource | null {
   if (yt_validate(url)) return "youtube";
   if (tiktok_validate(url)) return "tiktok";
   if (twitch_validate(url)) return "twitch";
+  if (instagram_validate(url)) return "instagram";
+  if (normalizeSoundcloudTrackUrl(url)) return "soundcloud";
   if (canonicalTwitterUrl(url)) return "twitter";
   return null;
 }

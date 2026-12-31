@@ -35,7 +35,7 @@ Live at [stroygetter.fr](https://stroygetter.fr).
 app/
   page.tsx                      # Home — URL input
   fetch/page.tsx                # Quality picker after URL submitted
-  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch, X)
+  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch, Instagram, SoundCloud, X)
 components/custom/              # GetterInput, VideoSelect, VideoLoading
 functions/                      # Server actions (fetchVideoinfos, getYoutubeUrl)
 lib/
@@ -55,6 +55,7 @@ prisma/schema.prisma            # SQLite: Video → File
 
 - Node.js 26+ (LTS)
 - pnpm
+- For Instagram: a yt-dlp with `curl_cffi`. The binary that `pnpm install` downloads may not have it; see [docs/instagram.md](docs/instagram.md)
 - FFmpeg in PATH (in `pnpm dev`, the `ffmpeg-static` fallback is used automatically; the standalone build leaves that binary out and needs FFmpeg in PATH)
 
 ### Setup
@@ -71,8 +72,9 @@ pnpm dev                      # starts on http://localhost:3000
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | — | **Required.** SQLite path, e.g. `file:./database/dev.db` |
-| `CLEANUP_INTERVAL` | `7` (prod) / `1` (dev) | Days before cached files expire |
-| `CRON` | `0 0 * * *` (prod) / `*/1 * * * *` (dev) | Cleanup cron schedule |
+| `CLEANUP_INTERVAL` | `1` | Days before cached files expire |
+| `LINK_RETENTION_HOURS` | `24` | Hours before the link and title of a video with no cached file are deleted. `0` = never. |
+| `CRON` | `0 * * * *` (prod) / `*/1 * * * *` (dev) | Cleanup cron schedule |
 | `MAX_FILESIZE` | `8G` | Max size per downloaded stream passed to yt-dlp (`--max-filesize`). Prevents disk exhaustion from oversized videos. |
 | `SITE_URL` | `https://stroygetter.fr` | Canonical base URL — used in sitemap, robots.txt, OpenGraph and JSON-LD |
 | `GOOGLE_SITE_VERIFICATION` | — | Google Search Console verification token |
@@ -88,6 +90,15 @@ pnpm dev                      # starts on http://localhost:3000
 | `TIKTOK_DISABLED_HREF` | — | Optional link for the TikTok disabled error. |
 | `TWITCH_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_TWITCH=false`. |
 | `TWITCH_DISABLED_HREF` | — | Optional link for the Twitch disabled error. |
+| `ENABLE_INSTAGRAM` | `true` | Set to `false` to disable Instagram downloads. |
+| `INSTAGRAM_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_INSTAGRAM=false`. |
+| `INSTAGRAM_DISABLED_HREF` | — | Optional link for the Instagram disabled error. |
+| `INSTAGRAM_MAX_PER_HOUR` | `60` | Max Instagram posts looked up per hour, all users together. `0` = no limit. |
+| `INSTAGRAM_COOLDOWN_S` | `900` | Pause after Instagram blocks the server. `0` = no pause. |
+| `ENABLE_SOUNDCLOUD` | `true` | Set to `false` to disable SoundCloud downloads. |
+| `SOUNDCLOUD_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_SOUNDCLOUD=false`. |
+| `SOUNDCLOUD_DISABLED_HREF` | — | Optional link for the SoundCloud disabled error. |
+| `ENABLE_TWITTER` | `true` | Set to `false` to disable X (Twitter) downloads. |
 | `TWITTER_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_TWITTER=false`. |
 | `TWITTER_DISABLED_HREF` | — | Optional link for the X (Twitter) disabled error. |
 
