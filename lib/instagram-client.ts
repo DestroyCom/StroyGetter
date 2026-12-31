@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
+import { trackServer } from "@/lib/analytics-server";
 import { intEnv } from "@/lib/env";
 import {
   classifyInstagramError,
@@ -51,7 +52,10 @@ function takeExtractionSlot(now = Date.now()): void {
 
   state.extractions = state.extractions.filter((t) => now - t < HOUR_MS);
   const max = intEnv("INSTAGRAM_MAX_PER_HOUR", 60);
-  if (max > 0 && state.extractions.length >= max) throw new InstagramError("INSTAGRAM_BUSY");
+  if (max > 0 && state.extractions.length >= max) {
+    void trackServer("download_limit_reached", { source: "instagram", reason: "global" });
+    throw new InstagramError("INSTAGRAM_BUSY");
+  }
   state.extractions.push(now);
 }
 
@@ -125,6 +129,8 @@ export function getInstagramDump(url: string): Promise<InstagramEntry> {
         const cooldownMs = intEnv("INSTAGRAM_COOLDOWN_S", 900) * 1000;
         getState().blockedUntil = Date.now() + cooldownMs;
         getLog("instagram").error({ cooldownMs }, "Instagram blocks this server — pausing");
+        // Once per block, not once per request refused during the pause
+        void trackServer("download_limit_reached", { source: "instagram", reason: "blocked" });
       }
       throw code ? new InstagramError(code) : err;
     }

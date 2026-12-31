@@ -80,11 +80,16 @@ export function PostSlider({ source, title, author, items, errorText }: Props) {
       track("download_completed", {
         source,
         format,
+        title,
         download_duration_ms: Date.now() - downloadStartMs,
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : "unknown";
       track("download_failed", { source, format, reason });
+      track("error_displayed", {
+        type: source === "instagram" ? "instagram_error" : "download_error",
+        message: reason,
+      });
       setDownloadError(errorText?.(reason) ?? t("errorDownload"));
     }
     setDownloadingIndex(null);

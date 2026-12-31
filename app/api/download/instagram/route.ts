@@ -19,7 +19,7 @@ import { siteConfig } from "@/lib/site-config";
 
 const CONTENT_TYPES: Record<InstagramFormat, string> = { mp4: "video/mp4", mp3: "audio/mpeg" };
 
-const inFlight = new Map<string, Promise<string>>();
+const inFlight = new Map<string, ReturnType<typeof resolveFile>>();
 
 /** Cached file for this post/item/format, or a fresh download added to the cache. */
 async function resolveFile(
@@ -28,13 +28,13 @@ async function resolveFile(
   format: InstagramFormat,
   title: string,
   ffmpegPath: string
-): Promise<string> {
+): Promise<{ filePath: string; cacheHit: boolean }> {
   const log = getLog("instagram");
   const quality = `${format}-${item}`;
 
   const cached = await prisma.file.findFirst({ where: { video: { url }, quality } });
   if (cached) {
-    if (fs.existsSync(cached.path)) return cached.path;
+    if (fs.existsSync(cached.path)) return { filePath: cached.path, cacheHit: true };
     await prisma.file.delete({ where: { id: cached.id } }).catch((err) => {
       log.warn({ err, fileId: cached.id }, "Failed to delete stale file entry — continuing");
     });
@@ -64,7 +64,7 @@ async function resolveFile(
   } catch (err) {
     log.warn({ err, outputPath }, "Failed to save file record to DB");
   }
-  return outputPath;
+  return { filePath: outputPath, cacheHit: false };
 }
 
 /** GET ?url=<post>&item=<1-based position>&format=mp4|mp3&title=<file name> */
@@ -105,16 +105,18 @@ export async function GET(request: Request) {
         );
         inFlight.set(key, pending);
       }
-      const filePath = await pending;
+      const { filePath, cacheHit } = await pending;
 
       const fileSizeBytes = fs.statSync(filePath).size;
       const totalMs = Date.now() - startedAt;
-      log.info({ url, item, format, fileSizeBytes, totalMs }, "Sending Instagram file");
+      log.info({ url, item, format, cacheHit, fileSizeBytes, totalMs }, "Sending Instagram file");
       void trackServer(
         "download_completed",
         {
           source: "instagram",
           format: format === "mp3" ? "instagram-audio" : "instagram-video",
+          title,
+          cache_hit: cacheHit,
           file_size_bytes: fileSizeBytes,
           total_ms: totalMs,
         },
