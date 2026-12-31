@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalInstagramUrl,
   detectSource,
+  instagram_is_story,
   instagram_is_unsupported,
   instagram_validate,
   sanitizeDownloadTitle,
@@ -217,6 +218,17 @@ describe("instagram URLs", () => {
     expect(instagram_validate(url)).toBe(false);
     expect(instagram_is_unsupported(url)).toBe(true);
     expect(detectSource(url)).toBeNull();
+  });
+
+  it.each([
+    ["https://www.instagram.com/stories/nasa/123456/?igsh=x", true],
+    ["https://instagram.com/stories/some.user_1", true],
+    ["https://www.instagram.com/stories/highlights/123456/", false],
+    ["https://www.instagram.com/stories/", false],
+    ["https://www.instagram.com/nasa/", false],
+    ["https://evil.com/stories/nasa/", false],
+  ])("instagram_is_story(%s) is %s", (url, expected) => {
+    expect(instagram_is_story(url)).toBe(expected);
   });
 
   it("rejects look-alike hosts", () => {
