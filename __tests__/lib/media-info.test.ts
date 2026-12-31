@@ -65,6 +65,12 @@ describe("configuration", () => {
     expect(getMediaInfoTtlMs("tiktok")).toBe(24 * 3600 * 1000);
   });
 
+  it("turns a source's limits off with its own switch", () => {
+    vi.stubEnv("TIKTOK_QUOTA_ENABLED", "false");
+    expect(getMediaLimits("tiktok").enabled).toBe(false);
+    expect(getMediaLimits("twitch").enabled).toBe(true);
+  });
+
   it("reads each source's own variables, 0 included", () => {
     vi.stubEnv("TIKTOK_MAX_CONCURRENT", "0");
     vi.stubEnv("TIKTOK_QUOTA_PER_IP_PER_DAY", "5");

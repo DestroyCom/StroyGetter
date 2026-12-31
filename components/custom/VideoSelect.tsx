@@ -235,15 +235,17 @@ export const VideoSelect = ({ source }: Props) => {
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
-                : value.error === "YOUTUBE_BLOCKED"
-                  ? t("errorYoutubeBlocked")
-                  : isMediaErrorCode(value.error)
-                    ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
-                        source: SOURCE_NAMES[source],
-                      })
-                    : value.error === "FETCH_FAILED"
-                      ? t("errorFetch")
-                      : value.error;
+                : value.error === "SOURCE_DISABLED"
+                  ? t("errorSourceDisabled", { source: SOURCE_NAMES[source] })
+                  : value.error === "YOUTUBE_BLOCKED"
+                    ? t("errorYoutubeBlocked")
+                    : isMediaErrorCode(value.error)
+                      ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
+                          source: SOURCE_NAMES[source],
+                        })
+                      : value.error === "FETCH_FAILED"
+                        ? t("errorFetch")
+                        : value.error;
           track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);

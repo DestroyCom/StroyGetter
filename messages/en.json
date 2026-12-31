@@ -216,6 +216,7 @@
     "errorMediaUnavailable": "This {source} post is no longer available.",
     "errorMediaMissingOrBlocked": "This {source} post can't be reached: it was deleted, or {source} is blocking our server. If it still opens in your browser, try the free desktop app: it downloads from your own connection.",
     "errorSourceBlocked": "{source} is blocking our server right now. Try again later, or use the free desktop app: it downloads from your own connection.",
+    "errorSourceDisabled": "Downloads from {source} are turned off for now.",
     "errorFetch": "An error occurred while fetching video info.",
     "errorAgeRestricted": "StroyGetter doesn't support private or age-restricted videos yet.",
     "thumbnailAlt": "Thumbnail of {title}",

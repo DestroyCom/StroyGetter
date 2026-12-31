@@ -29,6 +29,16 @@ RATE_LIMIT_MAX_REQUESTS=10            # Per-IP API rate limit: max requests per 
 RATE_LIMIT_WINDOW_S=60                # Window of the per-IP API rate limit, in seconds.
 ```
 
+### Sources on / off
+
+Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE` or `TWITCH`.
+
+```env
+ENABLE_TIKTOK=true                    # "false" turns the source off.
+TIKTOK_DISABLED_MESSAGE=...           # Optional. Custom message shown in the search box when the source is off.
+TIKTOK_DISABLED_HREF=/app             # Optional. Link for that message.
+```
+
 ### YouTube download quotas
 
 Protect the server IP from being flagged by YouTube. **On by default** with the values below. Web only (the native app downloads from the user's own connection). Every value falls back to its default when unset or invalid; `0` turns that single limit off.
@@ -56,6 +66,7 @@ YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refus
 Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_` for Twitch. Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
 
 ```env
+TIKTOK_QUOTA_ENABLED=true             # Default on. "false" turns quotas, queue and spacing all off, whatever the values below.
 TIKTOK_MAX_CONCURRENT=3               # Max TikTok downloads at once; extra requests wait in a queue. 0 = no limit.
 TIKTOK_MAX_QUEUE=20                   # Requests waiting beyond this are refused (503, "busy"). 0 = unbounded.
 TIKTOK_QUEUE_TIMEOUT_S=60             # Max wait in the queue before being refused (503). 0 = no timeout.

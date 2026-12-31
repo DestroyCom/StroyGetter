@@ -5,12 +5,13 @@ import type { MediaSource } from "@/lib/media-ref";
 /**
  * Limits per source, same mechanism as YouTube. These sources do not flag the server as
  * YouTube does, so only the queue is on by default: it bounds how many yt-dlp / ffmpeg
- * processes run at once. Quotas are opt-in. For every variable, 0 turns that limit off.
+ * processes run at once. Quotas are opt-in. For every number, 0 turns that limit off;
+ * `<SOURCE>_QUOTA_ENABLED=false` turns them all off, queue included, as for YouTube.
  */
 export function getMediaLimits(source: MediaSource): QuotaConfig {
   const prefix = source.toUpperCase();
   return {
-    enabled: true,
+    enabled: process.env[`${prefix}_QUOTA_ENABLED`] !== "false",
     globalPerHour: intEnv(`${prefix}_QUOTA_GLOBAL_PER_HOUR`, 0),
     perIpPerDay: intEnv(`${prefix}_QUOTA_PER_IP_PER_DAY`, 0),
     maxConcurrent: intEnv(`${prefix}_MAX_CONCURRENT`, 3),
