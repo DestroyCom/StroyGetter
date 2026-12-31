@@ -242,7 +242,7 @@ export const VideoSelect = ({ source }: Props) => {
                     : value.error === "FETCH_FAILED"
                       ? t("errorFetch")
                       : value.error;
-          track("error_displayed", { type: "video_load_error", message: value.error });
+          track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
           return;
@@ -267,7 +267,7 @@ export const VideoSelect = ({ source }: Props) => {
       })
       .catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "fetch_failed";
-        track("error_displayed", { type: "fetch_error", message });
+        track("error_displayed", { source, type: "fetch_error", message });
         setError(t("errorFetch"));
         setIsLoading(false);
       });
@@ -376,6 +376,7 @@ export const VideoSelect = ({ source }: Props) => {
       const reason = e instanceof Error ? e.message : "unknown";
       track("download_failed", {
         ...(videoId !== undefined && { video_id: videoId }),
+        format: fmt,
         reason,
         source,
       });
@@ -386,19 +387,19 @@ export const VideoSelect = ({ source }: Props) => {
             : e.reason === "global"
               ? t("errorQuotaGlobal", { source: SOURCE_NAMES[source] })
               : t("errorQuotaBusy", { source: SOURCE_NAMES[source] });
-        track("error_displayed", { type: "quota_error", message: e.reason });
+        track("error_displayed", { source, type: "quota_error", message: e.reason });
         setDownloadError(message);
         setShowNativeCta(true);
       } else if (e instanceof YoutubeBlockedError) {
-        track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
+        track("error_displayed", { source, type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
       } else if (e instanceof SourceError) {
-        track("error_displayed", { type: "source_error", message: e.code });
+        track("error_displayed", { source, type: "source_error", message: e.code });
         setDownloadError(t(MEDIA_ERROR_KEYS[e.code], { source: SOURCE_NAMES[source] }));
         setShowNativeCta(e.code === "SOURCE_BLOCKED");
       } else {
-        track("error_displayed", { type: "download_error", message: t("errorDownload") });
+        track("error_displayed", { source, type: "download_error", message: t("errorDownload") });
         setDownloadError(t("errorDownload"));
       }
     }
@@ -502,7 +503,7 @@ export const VideoSelect = ({ source }: Props) => {
                 onValueChange={(value) => {
                   const label =
                     formats?.find((f) => f.itag.toString() === value)?.qualityLabel ?? value;
-                  track("quality_changed", { quality_label: label });
+                  track("quality_changed", { source, quality_label: label });
                   setSelectedItag(value);
                 }}
                 disabled={isDownloading}
@@ -533,7 +534,7 @@ export const VideoSelect = ({ source }: Props) => {
                 value={selectedItag}
                 onValueChange={(value) => {
                   const label = formats?.find((f) => f.formatId === value)?.qualityLabel ?? value;
-                  track("quality_changed", { quality_label: label });
+                  track("quality_changed", { source, quality_label: label });
                   setSelectedItag(value);
                 }}
                 disabled={isDownloading}
