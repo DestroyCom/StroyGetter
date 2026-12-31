@@ -157,7 +157,11 @@ export function getVideoSummary(videoId: string): Promise<YoutubeVideoSummary> {
 /** Clears cached metadata older than the TTL (called by the cleanup cron). */
 export async function clearExpiredVideoInfo(now = Date.now()): Promise<number> {
   const { count } = await (await db()).video.updateMany({
-    where: { infoFetchedAt: { lt: new Date(now - getInfoTtlMs()) } },
+    where: {
+      // TikTok and Twitch rows have their own TTLs (lib/media-info.ts)
+      url: { startsWith: "https://www.youtube.com/" },
+      infoFetchedAt: { lt: new Date(now - getInfoTtlMs()) },
+    },
     data: { infoJson: null, infoFetchedAt: null },
   });
   return count;

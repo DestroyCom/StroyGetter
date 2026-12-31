@@ -20,6 +20,7 @@ import type { TikTokPhotoData, VideoData, VideoSource } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
+import { TwitchCodecNote } from "./TwitchCodecNote";
 import { VideoLoading } from "./VideoLoading";
 
 const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? "";
@@ -33,10 +34,37 @@ class YoutubeBlockedError extends Error {
   }
 }
 
-/** Thrown when the server refuses a YouTube download because a quota is reached. */
+/** Failures of the source itself, reported by the TikTok and Twitch routes. */
+const MEDIA_ERROR_KEYS = {
+  MEDIA_PRIVATE: "errorMediaPrivate",
+  MEDIA_UNAVAILABLE: "errorMediaUnavailable",
+  MEDIA_MISSING_OR_BLOCKED: "errorMediaMissingOrBlocked",
+  SOURCE_BLOCKED: "errorSourceBlocked",
+} as const;
+type MediaErrorCode = keyof typeof MEDIA_ERROR_KEYS;
+
+const isMediaErrorCode = (code: unknown): code is MediaErrorCode =>
+  typeof code === "string" && Object.hasOwn(MEDIA_ERROR_KEYS, code);
+
+class SourceError extends Error {
+  constructor(readonly code: MediaErrorCode) {
+    super(code);
+  }
+}
+
+async function readMediaErrorCode(res: Response): Promise<MediaErrorCode | null> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    return isMediaErrorCode(body.error) ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Thrown when the server refuses a download because a limit is reached. */
 class QuotaError extends Error {
   constructor(readonly reason: QuotaReason) {
-    super(`YOUTUBE_QUOTA:${reason}`);
+    super(`QUOTA:${reason}`);
   }
 }
 
@@ -76,7 +104,8 @@ async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
   if (res.status !== 429 && res.status !== 503) return null;
   try {
     const body = (await res.json()) as { error?: string; reason?: QuotaReason };
-    return body.error === "YOUTUBE_QUOTA" && body.reason ? body.reason : null;
+    const isQuota = body.error === "YOUTUBE_QUOTA" || body.error === "DOWNLOAD_QUOTA";
+    return isQuota && body.reason ? body.reason : null;
   } catch {
     return null;
   }
@@ -99,6 +128,13 @@ type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt;
 interface Props {
   source: VideoSource;
 }
+
+const SOURCE_NAMES: Record<Props["source"], string> = {
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  twitch: "Twitch",
+  soundcloud: "SoundCloud",
+};
 
 export const VideoSelect = ({ source }: Props) => {
   const router = useRouter();
@@ -248,12 +284,20 @@ export const VideoSelect = ({ source }: Props) => {
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
-                : value.error === "YOUTUBE_BLOCKED"
-                  ? t("errorYoutubeBlocked")
-                  : soundcloudKey
-                    ? t(soundcloudKey)
-                    : value.error;
-          track("error_displayed", { type: "video_load_error", message: value.error, source });
+                : value.error === "SOURCE_DISABLED"
+                  ? t("errorSourceDisabled", { source: SOURCE_NAMES[source] })
+                  : value.error === "YOUTUBE_BLOCKED"
+                    ? t("errorYoutubeBlocked")
+                    : soundcloudKey
+                      ? t(soundcloudKey)
+                      : isMediaErrorCode(value.error)
+                        ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
+                            source: SOURCE_NAMES[source],
+                          })
+                        : value.error === "FETCH_FAILED"
+                          ? t("errorFetch")
+                          : value.error;
+          track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
           return;
@@ -278,7 +322,7 @@ export const VideoSelect = ({ source }: Props) => {
       })
       .catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "fetch_failed";
-        track("error_displayed", { type: "fetch_error", message, source });
+        track("error_displayed", { source, type: "fetch_error", message });
         setError(t("errorFetch"));
         setIsLoading(false);
       });
@@ -345,7 +389,8 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitch-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
       else if (fmt === "twitch-audio")
         apiUrl = `/api/download/twitch-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
-      else apiUrl = `/api/download/tiktok-audio?url=${encoded}`;
+      else
+        apiUrl = `/api/download/tiktok-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
 
       // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
       // Errors still surface here as HTTP errors.
@@ -356,6 +401,8 @@ export const VideoSelect = ({ source }: Props) => {
         }
         const soundcloudCode = await readSoundcloudCode(res.clone());
         if (soundcloudCode) throw new SoundcloudRefusedError(soundcloudCode);
+        const mediaError = await readMediaErrorCode(res.clone());
+        if (mediaError) throw new SourceError(mediaError);
         const quotaReason = await readQuotaReason(res);
         throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
       }
@@ -387,33 +434,33 @@ export const VideoSelect = ({ source }: Props) => {
       const reason = e instanceof Error ? e.message : "unknown";
       track("download_failed", {
         ...(videoId !== undefined && { video_id: videoId }),
-        reason,
         format: fmt,
+        reason,
         source,
       });
       if (e instanceof QuotaError) {
         const message =
           e.reason === "personal"
-            ? t("errorQuotaPersonal")
+            ? t("errorQuotaPersonal", { source: SOURCE_NAMES[source] })
             : e.reason === "global"
-              ? t("errorQuotaGlobal")
-              : t("errorQuotaBusy");
-        track("error_displayed", { type: "quota_error", message: e.reason });
+              ? t("errorQuotaGlobal", { source: SOURCE_NAMES[source] })
+              : t("errorQuotaBusy", { source: SOURCE_NAMES[source] });
+        track("error_displayed", { source, type: "quota_error", message: e.reason });
         setDownloadError(message);
         setShowNativeCta(true);
       } else if (e instanceof YoutubeBlockedError) {
-        track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
+        track("error_displayed", { source, type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
       } else if (e instanceof SoundcloudRefusedError) {
-        track("error_displayed", { type: "source_error", message: e.code, source });
+        track("error_displayed", { source, type: "source_error", message: e.code });
         setDownloadError(t(SOUNDCLOUD_ERROR_KEYS[e.code]));
+      } else if (e instanceof SourceError) {
+        track("error_displayed", { source, type: "source_error", message: e.code });
+        setDownloadError(t(MEDIA_ERROR_KEYS[e.code], { source: SOURCE_NAMES[source] }));
+        setShowNativeCta(e.code === "SOURCE_BLOCKED" || e.code === "MEDIA_MISSING_OR_BLOCKED");
       } else {
-        track("error_displayed", {
-          type: "download_error",
-          message: t("errorDownload"),
-          source,
-        });
+        track("error_displayed", { source, type: "download_error", message: t("errorDownload") });
         setDownloadError(t("errorDownload"));
       }
     }
@@ -517,7 +564,7 @@ export const VideoSelect = ({ source }: Props) => {
                 onValueChange={(value) => {
                   const label =
                     formats?.find((f) => f.itag.toString() === value)?.qualityLabel ?? value;
-                  track("quality_changed", { quality_label: label });
+                  track("quality_changed", { source, quality_label: label });
                   setSelectedItag(value);
                 }}
                 disabled={isDownloading}
@@ -548,7 +595,7 @@ export const VideoSelect = ({ source }: Props) => {
                 value={selectedItag}
                 onValueChange={(value) => {
                   const label = formats?.find((f) => f.formatId === value)?.qualityLabel ?? value;
-                  track("quality_changed", { quality_label: label });
+                  track("quality_changed", { source, quality_label: label });
                   setSelectedItag(value);
                 }}
                 disabled={isDownloading}
@@ -568,6 +615,8 @@ export const VideoSelect = ({ source }: Props) => {
               </Select>
             </div>
           )}
+
+          {fmt === "twitch-video" && <TwitchCodecNote />}
 
           {/* Library Ready callout */}
           {fmt === "library-ready" && (

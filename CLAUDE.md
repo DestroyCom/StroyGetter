@@ -31,7 +31,7 @@ pnpm test:watch      # Watch mode
 
 **Three binaries**: `youtubei.js` (via `lib/innertube.ts`) is used for YouTube metadata + format list. `youtube-dl-exec` (yt-dlp binary, `selectYtDlpPath()`) handles YouTube/TikTok video downloads. `gallery-dl` (`lib/gallery-dl-binary.ts`) handles TikTok photo slideshows. Versions pinned in `.ytdlp-version` and `.gallery-dl-version`.
 
-**TikTok post type detection**: `lib/tiktok-detect.ts` → `detectTiktokType(url)`. Uses URL pattern matching for `/video/` or `/photo/` paths; HTTP HEAD redirect follow for short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
+**TikTok post type detection**: `lib/media-ref.ts` → `resolveTiktokRef(url)`. Reads `/video/` or `/photo/` from the URL; follows the redirects of short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
 
 **SoundCloud**: single tracks only (no playlists), one route `/api/download/soundcloud?format=mp3|wav|library-ready`. Tags come from SoundCloud itself; lookups only add the album (exact match) and lyrics. "Preview" formats (30 s extracts of Go+ tracks) are refused, never served.
 
@@ -45,7 +45,11 @@ pnpm test:watch      # Watch mode
 
 **YouTube quotas** (web only, on by default, `YOUTUBE_QUOTA_ENABLED=false` to disable): `lib/youtube-quota.ts`. `consumeYoutubeQuota(ipHash)` before any YouTube call that isn't a cache hit, `withYoutubeSlot()` around the yt-dlp job (concurrency queue). Env vars in [docs/env-vars.md](docs/env-vars.md).
 
-**Audio path**: `quality=audio` streams directly (ffmpeg → PassThrough → Response). Thumbnail fetched to a temp file for album art embedding, deleted after ffmpeg closes.
+**TikTok / Twitch pipeline**: the four routes are thin configs over `handleMediaDownload()` (`lib/media-route.ts`). `MediaRef.key` (built from the post ID) keys every cache, never the pasted URL. MP4 and MP3 are both cached; the MP3 is made from the cached MP4 when there is one. Limits in `lib/media-limits.ts`, same gate as YouTube (`lib/download-gate.ts`).
+
+**User polls**: `<FeaturePoll poll="id" question={t(...)} answers={[{ value, label }]} />` (`components/custom/FeaturePoll.tsx`, yes/no by default). Sends the Umami event `feature_poll` with `{ poll, answer }`. Hidden when Umami is absent; answers are never stored in the browser.
+
+**Audio path** (YouTube): `quality=audio` streams directly (ffmpeg → PassThrough → Response). Thumbnail fetched to a temp file for album art embedding, deleted after ffmpeg closes.
 
 ## Prisma 7 Notes
 

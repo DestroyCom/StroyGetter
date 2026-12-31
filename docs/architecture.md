@@ -22,7 +22,13 @@ components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
 functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchSoundcloudInfos, getYoutubeUrl, resolveVideoUrl
 lib/
   serverUtils.ts      # initializeConf, selectYtDlpPath, sanitizeFilename, yt_validate
-  video-download.ts   # Core download orchestration
+  video-download.ts   # YouTube download + merge
+  media-route.ts      # GET handler shared by the TikTok / Twitch download routes
+  media-ref.ts        # Pasted link → post ID and cache key (follows TikTok short links)
+  media-info.ts       # TikTok / Twitch metadata cache (memory → SQLite → yt-dlp)
+  media-download.ts   # TikTok / Twitch file cache, shared in-flight downloads, yt-dlp + ffmpeg
+  media-limits.ts     # Per-source queue and quotas (download-gate.ts, shared with YouTube)
+  media-errors.ts     # yt-dlp output → error codes the UI translates
   route-utils.ts      # Shared route helpers (streaming, headers)
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection

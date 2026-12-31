@@ -3,9 +3,11 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
+import { DownloadBusyError, type QuotaDenied, quotaResponse } from "@/lib/download-gate";
 import { embedId3Tags } from "@/lib/embed-id3";
 import { respondWithFile } from "@/lib/file-response";
 import { fetchLyrics } from "@/lib/lyrics";
+import { getMediaGate } from "@/lib/media-limits";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
 import { cleanFiles, TEMP_DIR } from "@/lib/route-utils";
 import { getServerConf } from "@/lib/server-conf";
@@ -19,6 +21,37 @@ type SoundcloudFormat = (typeof FORMATS)[number];
 
 const isFormat = (value: string): value is SoundcloudFormat =>
   (FORMATS as readonly string[]).includes(value);
+
+function refuse(trackUrl: string, denied: QuotaDenied): Response {
+  getLog("soundcloud").warn({ url: trackUrl, reason: denied.reason }, "Download limit reached");
+  void trackServer("download_limit_reached", {
+    source: "soundcloud",
+    reason: denied.reason,
+    route: "soundcloud",
+  });
+  return quotaResponse("DOWNLOAD_QUOTA", denied);
+}
+
+/** Counts the download against the quotas and waits for a slot. Throws when it fails. */
+async function downloadWithinLimits(
+  ipHash: string,
+  download: () => Promise<void>
+): Promise<QuotaDenied | null> {
+  const gate = getMediaGate("soundcloud");
+  const quota = gate.consume(ipHash);
+  if (!quota.ok) return { reason: quota.reason, retryAfterSec: quota.retryAfterSec };
+  try {
+    await gate.withSlot(download);
+    return null;
+  } catch (err) {
+    if (err instanceof DownloadBusyError) {
+      quota.release();
+      return { reason: "busy", retryAfterSec: 60 };
+    }
+    quota.refund();
+    throw err;
+  }
+}
 
 /** GET ?url=<track>&format=mp3|wav|library-ready */
 export async function GET(request: Request) {
@@ -59,8 +92,12 @@ export async function GET(request: Request) {
       const track = await getSoundcloudTrack(trackUrl);
       const { artist, title } = track;
 
-      const [, album, lyrics] = await Promise.all([
-        downloadSoundcloudAudio(trackUrl, outPath, ffmpegPath, ext, track),
+      const denied = await downloadWithinLimits(ipHash, () =>
+        downloadSoundcloudAudio(trackUrl, outPath, ffmpegPath, ext, track)
+      );
+      if (denied) return refuse(trackUrl, denied);
+
+      const [album, lyrics] = await Promise.all([
         format === "library-ready" ? findAlbum(artist, title) : undefined,
         format === "library-ready"
           ? fetchLyrics({ artist, title, duration: track.duration }).catch(() => null)
