@@ -4,6 +4,7 @@ import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { detectSource, instagram_is_unsupported, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
+import { isTwitterHost } from "@/lib/twitter";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
@@ -11,6 +12,7 @@ import { getInstagramInfos } from "./fetchInstagramInfos";
 import { getSoundcloudInfos } from "./fetchSoundcloudInfos";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
+import { getTwitterInfos } from "./fetchTwitterInfos";
 
 const log = logger.child({ module: "fetch-video-infos" });
 
@@ -20,6 +22,7 @@ const SOURCE_ENABLED: Record<string, boolean> = {
   twitch: siteConfig.enableTwitch,
   instagram: siteConfig.enableInstagram,
   soundcloud: siteConfig.enableSoundcloud,
+  twitter: siteConfig.enableTwitter,
 };
 
 export const getVideoInfos = async (url: string) => {
@@ -45,6 +48,11 @@ export const getVideoInfos = async (url: string) => {
 
   if (source === "soundcloud") {
     return getSoundcloudInfos(url);
+  }
+
+  // Also takes unsupported X links, to answer with a specific error
+  if (source === "twitter" || isTwitterHost(url)) {
+    return getTwitterInfos(url);
   }
 
   if (source !== "youtube") {

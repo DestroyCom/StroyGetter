@@ -7,6 +7,7 @@ const { siteConfig } = vi.hoisted(() => ({
     enableTwitch: true,
     enableInstagram: true,
     enableSoundcloud: true,
+    enableTwitter: true,
   },
 }));
 vi.mock("@/lib/site-config", () => ({ siteConfig }));
@@ -21,6 +22,19 @@ describe("resolveVideoUrl", () => {
 
   it.each(["", "   ", "\n\t"])("rejects an empty query (%j) without searching", async (query) => {
     await expect(resolveVideoUrl(query)).resolves.toEqual({ error: "EMPTY_QUERY" });
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("returns the canonical URL of an X post", async () => {
+    await expect(resolveVideoUrl("https://twitter.com/user/status/123?s=20&t=a")).resolves.toEqual({
+      url: "https://x.com/i/status/123",
+    });
+  });
+
+  it("does not search YouTube for an X link that is not a post", async () => {
+    await expect(resolveVideoUrl("https://x.com/user")).resolves.toEqual({
+      error: "TWITTER_UNSUPPORTED_URL",
+    });
     expect(search).not.toHaveBeenCalled();
   });
 
@@ -53,6 +67,7 @@ describe("resolveVideoUrl", () => {
     ["enableTwitch", "https://clips.twitch.tv/Slug", "TWITCH_DISABLED"],
     ["enableInstagram", "https://www.instagram.com/p/Chbr6XRJPHH/", "INSTAGRAM_DISABLED"],
     ["enableSoundcloud", "https://soundcloud.com/a/b", "SOUNDCLOUD_DISABLED"],
+    ["enableTwitter", "https://x.com/a/status/1", "TWITTER_DISABLED"],
   ] as const)("%s=false: %s returns %s", async (flag, query, error) => {
     siteConfig[flag] = false;
     try {

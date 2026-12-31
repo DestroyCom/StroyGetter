@@ -31,6 +31,21 @@ describe("extractTwitchFormats", () => {
   });
 });
 
+describe("X posts", () => {
+  const title = "Demo - Top #1";
+  const titleFor = (dump: object) => buildMediaInfo("twitter", { title, ...dump }).title;
+
+  it("drops the number yt-dlp adds to posts with several videos, and only that one", () => {
+    expect(titleFor({ playlist_index: 1 })).toBe("Demo - Top");
+    expect(titleFor({ webpage_url: "https://x.com/i/status/1/video/2" })).toBe("Demo - Top");
+    expect(titleFor({ webpage_url: "https://x.com/i/status/1" })).toBe(title);
+  });
+
+  it("rounds the duration", () => {
+    expect(buildMediaInfo("twitter", { duration: 4.266 }).duration).toBe(4);
+  });
+});
+
 describe("stored info", () => {
   const thumbnail = "https://p16.tiktokcdn.com/a.jpeg?x-expires=2000&x-signature=s";
   const info = buildMediaInfo("tiktok", { title: "T", uploader: "u", duration: 9, thumbnail });
@@ -82,8 +97,8 @@ describe("configuration", () => {
 });
 
 it("clears expired info under every key form, unresolved short links included", async () => {
-  expect(await clearExpiredMediaInfo()).toBe(2);
-  const [tiktok, twitch] = (
+  expect(await clearExpiredMediaInfo()).toBe(3);
+  const [tiktok, twitch, twitter] = (
     updateMany.mock.calls as unknown as Array<[{ where: { url: { contains: string } } }]>
   ).map(([args]) => args.where.url.contains);
   for (const key of [
@@ -94,4 +109,5 @@ it("clears expired info under every key form, unresolved short links included", 
     expect(key).toContain(tiktok);
   }
   expect("https://clips.twitch.tv/Slug").toContain(twitch);
+  expect("https://x.com/i/status/1/video/2").toContain(twitter);
 });

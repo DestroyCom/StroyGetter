@@ -62,12 +62,13 @@ class YoutubeBlockedError extends Error {
 /** Thrown when the Instagram route answers with an error code. */
 class InstagramDownloadError extends Error {}
 
-/** Failures of the source itself, reported by the TikTok and Twitch routes. */
+/** Failures of the source itself, reported by the TikTok, Twitch and X routes. */
 const MEDIA_ERROR_KEYS = {
   MEDIA_PRIVATE: "errorMediaPrivate",
   MEDIA_UNAVAILABLE: "errorMediaUnavailable",
   MEDIA_MISSING_OR_BLOCKED: "errorMediaMissingOrBlocked",
   SOURCE_BLOCKED: "errorSourceBlocked",
+  MEDIA_NO_VIDEO: "errorTwitterNoVideo",
 } as const;
 type MediaErrorCode = keyof typeof MEDIA_ERROR_KEYS;
 
@@ -152,7 +153,8 @@ type YoutubeFmt = "mp4" | "mp3" | "wav" | "library-ready";
 type TikTokFmt = "tiktok-watermark" | "tiktok-no-watermark" | "tiktok-audio";
 type TwitchFmt = "twitch-video" | "twitch-audio";
 type InstagramFmt = "instagram-video" | "instagram-audio";
-type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | InstagramFmt;
+type TwitterFmt = "twitter-video" | "twitter-audio";
+type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | InstagramFmt | TwitterFmt;
 
 interface Props {
   source: VideoSource;
@@ -164,6 +166,7 @@ const SOURCE_NAMES: Record<Props["source"], string> = {
   twitch: "Twitch",
   instagram: "Instagram",
   soundcloud: "SoundCloud",
+  twitter: "X",
 };
 
 export const VideoSelect = ({ source }: Props) => {
@@ -171,6 +174,7 @@ export const VideoSelect = ({ source }: Props) => {
   const searchParams = useSearchParams();
   const videoUrl = searchParams.get("videoUrl");
   const t = useTranslations("videoSelect");
+  const [hasAudio, setHasAudio] = useState(true);
 
   const YOUTUBE_TABS: { id: YoutubeFmt; label: string; sub: string; Icon: typeof Film }[] = [
     {
@@ -235,6 +239,21 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
+  const TWITTER_TABS: { id: TwitterFmt; label: string; sub: string; Icon: typeof Film }[] = [
+    {
+      id: "twitter-video",
+      label: t("formatTwitterVideo"),
+      sub: t("formatTwitterVideoSub"),
+      Icon: Film,
+    },
+    {
+      id: "twitter-audio",
+      label: t("formatTwitterAudio"),
+      sub: t("formatTwitterAudioSub"),
+      Icon: Music,
+    },
+  ];
+
   // SoundCloud is audio only: same outputs as YouTube, minus the video
   const SOUNDCLOUD_TABS = YOUTUBE_TABS.filter((tab) => tab.id !== "mp4");
 
@@ -251,23 +270,29 @@ export const VideoSelect = ({ source }: Props) => {
             { title: t("eduCardTwitch2Title"), desc: t("eduCardTwitch2Desc") },
             { title: t("eduCardTwitch3Title"), desc: t("eduCardTwitch3Desc") },
           ]
-        : source === "instagram"
+        : source === "twitter"
           ? [
-              { title: t("eduCardInstagram1Title"), desc: t("eduCardInstagram1Desc") },
-              { title: t("eduCardInstagram2Title"), desc: t("eduCardInstagram2Desc") },
-              { title: t("eduCardInstagram3Title"), desc: t("eduCardInstagram3Desc") },
+              { title: t("eduCardTwitter1Title"), desc: t("eduCardTwitter1Desc") },
+              { title: t("eduCardTwitter2Title"), desc: t("eduCardTwitter2Desc") },
+              { title: t("eduCardTwitter3Title"), desc: t("eduCardTwitter3Desc") },
             ]
-          : source === "soundcloud"
+          : source === "instagram"
             ? [
-                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-                { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
-                { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+                { title: t("eduCardInstagram1Title"), desc: t("eduCardInstagram1Desc") },
+                { title: t("eduCardInstagram2Title"), desc: t("eduCardInstagram2Desc") },
+                { title: t("eduCardInstagram3Title"), desc: t("eduCardInstagram3Desc") },
               ]
-            : [
-                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-                { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-                { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-              ];
+            : source === "soundcloud"
+              ? [
+                  { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                  { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
+                  { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+                ]
+              : [
+                  { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                  { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+                  { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+                ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
   const requestedFmt = (source === "soundcloud" ? SOUNDCLOUD_TABS : YOUTUBE_TABS).find(
@@ -280,7 +305,9 @@ export const VideoSelect = ({ source }: Props) => {
         ? "twitch-video"
         : source === "instagram"
           ? "instagram-video"
-          : (requestedFmt ?? "library-ready");
+          : source === "twitter"
+            ? "twitter-video"
+            : (requestedFmt ?? "library-ready");
 
   const [videoData, setVideoData] = useState<VideoData["video_details"] | null>(null);
   const [formats, setFormats] = useState<VideoData["format"] | null>(null);
@@ -308,7 +335,9 @@ export const VideoSelect = ({ source }: Props) => {
             )
           : source === "soundcloud"
             ? SOUNDCLOUD_TABS
-            : YOUTUBE_TABS;
+            : source === "twitter"
+              ? TWITTER_TABS.filter((tab) => tab.id !== "twitter-audio" || hasAudio)
+              : YOUTUBE_TABS;
 
   useEffect(() => {
     if (!videoUrl) router.push("/");
@@ -377,9 +406,11 @@ export const VideoSelect = ({ source }: Props) => {
                         ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
                             source: SOURCE_NAMES[source],
                           })
-                        : value.error === "FETCH_FAILED"
-                          ? t("errorFetch")
-                          : value.error;
+                        : value.error === "TWITTER_UNSUPPORTED_URL"
+                          ? t("errorTwitterUnsupportedUrl")
+                          : value.error === "FETCH_FAILED"
+                            ? t("errorFetch")
+                            : value.error;
           track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -387,10 +418,11 @@ export const VideoSelect = ({ source }: Props) => {
         }
         setVideoData(value.video_details);
         setFormats(value.format);
+        setHasAudio(value.hasAudio !== false);
         if (source === "youtube" && value.format?.[0]?.itag) {
           setSelectedItag(value.format[0].itag.toString());
         }
-        if (source === "twitch" && value.format?.[0]?.formatId) {
+        if ((source === "twitch" || source === "twitter") && value.format?.[0]?.formatId) {
           setSelectedItag(value.format[0].formatId);
         }
         setIsLoading(false);
@@ -446,7 +478,7 @@ export const VideoSelect = ({ source }: Props) => {
     const quality =
       fmt === "mp4"
         ? (formats?.find((f) => f.itag.toString() === selectedItag)?.qualityLabel ?? selectedItag)
-        : fmt === "twitch-video"
+        : fmt === "twitch-video" || fmt === "twitter-video"
           ? (formats?.find((f) => f.formatId === selectedItag)?.qualityLabel ?? selectedItag)
           : fmt;
 
@@ -487,6 +519,10 @@ export const VideoSelect = ({ source }: Props) => {
           videoData.title,
           instagramPost?.fileName ?? videoData.title
         );
+      else if (fmt === "twitter-video")
+        apiUrl = `/api/download/twitter-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
+      else if (fmt === "twitter-audio")
+        apiUrl = `/api/download/twitter-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
       else
         apiUrl = `/api/download/tiktok-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
 
@@ -724,8 +760,8 @@ export const VideoSelect = ({ source }: Props) => {
             </div>
           )}
 
-          {/* Twitch quality selector */}
-          {fmt === "twitch-video" && formats && formats.length > 0 && (
+          {/* Twitch / X quality selector */}
+          {(fmt === "twitch-video" || fmt === "twitter-video") && formats && formats.length > 0 && (
             <div>
               <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/50">
                 {t("videoQuality")}

@@ -47,7 +47,7 @@ vi.mock("@/lib/prisma", () => ({
 
 import { getMediaFile, type MediaRequest } from "@/lib/media-download";
 import { getMediaGate } from "@/lib/media-limits";
-import { resolveTwitchRef } from "@/lib/media-ref";
+import { resolveTwitchRef, resolveTwitterRef } from "@/lib/media-ref";
 import { ProcessError } from "@/lib/run-process";
 
 const ref = resolveTwitchRef("https://clips.twitch.tv/Slug");
@@ -181,5 +181,25 @@ describe("getMediaFile", () => {
     expect(peak).toBe(1);
     expect(results.filter((r) => r.kind === "file")).toHaveLength(2);
     expect(results.find((r) => r.kind === "quota")).toMatchObject({ reason: "busy" });
+  });
+});
+
+describe("X (Twitter)", () => {
+  it("restricts yt-dlp to the twitter extractor and never sends the operator's cookies", async () => {
+    const cookies = path.join(tempDir, "cookies.txt");
+    fs.writeFileSync(cookies, "");
+    vi.stubEnv("COOKIES_PATH", cookies);
+    const xRef = resolveTwitterRef("https://x.com/user/status/12");
+    if (!xRef) throw new Error("no ref");
+
+    await getMediaFile({ ...video, ref: xRef, format: "http-832", quality: "http-832" });
+    const xArgs: string[] = runProcess.mock.calls[0][1];
+    expect(xArgs.join(" ")).toContain("--use-extractors twitter");
+    expect(xArgs).not.toContain("--cookies");
+
+    await getMediaFile(video);
+    const twitchArgs: string[] = runProcess.mock.calls[1][1];
+    expect(twitchArgs).toContain("--cookies");
+    expect(twitchArgs).not.toContain("--use-extractors");
   });
 });

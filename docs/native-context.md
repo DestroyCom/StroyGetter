@@ -13,5 +13,5 @@ Current state, in short:
 - Tauri v2 + Rust backend, React + Vite frontend, SQLite via rusqlite.
 - Sidecars: `yt-dlp`, `ffmpeg`, `bgutil-pot`.
 - Targets: Windows (NSIS), macOS Apple Silicon (dmg), Linux (AppImage, deb). Android was dropped.
-- Sources: YouTube (video, MP3, WAV, Library Ready), TikTok video/audio, Twitch clips, SoundCloud tracks (MP3, WAV, Library Ready).
+- Sources: YouTube (video, MP3, WAV, Library Ready), TikTok video/audio, Twitch clips, SoundCloud tracks (MP3, WAV, Library Ready), X (Twitter) videos and GIFs.
 - Download page: https://stroygetter.fr/app

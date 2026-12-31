@@ -27,7 +27,7 @@ type MediaRouteOptions = {
   filename: (ref: MediaRef, title: string | null) => string;
 };
 
-/** GET handler shared by the TikTok and Twitch download routes. */
+/** GET handler shared by the TikTok, Twitch and X download routes. */
 export function handleMediaDownload(request: Request, route: MediaRouteOptions): Promise<Response> {
   const ipHash = hashIp(getClientIp(request));
 
@@ -74,7 +74,7 @@ export function handleMediaDownload(request: Request, route: MediaRouteOptions):
     const mediaRequest: MediaRequest =
       options.output === "audio"
         ? { ...base, output: "audio", ffmpegPath }
-        : { ...base, output: "video", quality: options.quality };
+        : { ...base, output: "video", quality: options.quality, ffmpegPath };
 
     try {
       const result = await getMediaFile(mediaRequest);

@@ -27,6 +27,12 @@ export function GetterInputServer({ defaultFormat }: { defaultFormat?: string } 
           href: siteConfig.soundcloudDisabledHref || undefined,
         }
       : undefined,
+    twitter: siteConfig.twitterDisabledMessage
+      ? {
+          text: siteConfig.twitterDisabledMessage,
+          href: siteConfig.twitterDisabledHref || undefined,
+        }
+      : undefined,
   };
 
   return <GetterInput disabledMessages={disabledMessages} defaultFormat={defaultFormat} />;

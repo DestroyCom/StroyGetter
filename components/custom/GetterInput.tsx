@@ -8,6 +8,7 @@ import { useDownloadState } from "@/components/custom/FetchPageShell";
 import { type ResolveErrorCode, resolveVideoUrl } from "@/functions/resolveVideoUrl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
+import { isTwitterHost } from "@/lib/twitter";
 
 type DisabledMessage = { text: string; href?: string };
 
@@ -17,12 +18,13 @@ type DisabledMessages = {
   twitch?: DisabledMessage;
   instagram?: DisabledMessage;
   soundcloud?: DisabledMessage;
+  twitter?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
   ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "soundcloud.com"].some((host) =>
     v.includes(host)
-  );
+  ) || isTwitterHost(v);
 
 /** Dark box: red text straight on the blue page background is unreadable. */
 const ERROR_BOX =
@@ -50,6 +52,7 @@ export const GetterInput = ({
     "/twitch",
     "/instagram",
     "/soundcloud",
+    "/twitter",
     "/",
   ].includes(pathname)
     ? pathname
@@ -91,6 +94,10 @@ export const GetterInput = ({
         return disabledMessages?.instagram ?? disabled;
       case "SOUNDCLOUD_DISABLED":
         return disabledMessages?.soundcloud ?? disabled;
+      case "TWITTER_DISABLED":
+        return disabledMessages?.twitter ?? disabled;
+      case "TWITTER_UNSUPPORTED_URL":
+        return { text: t("errorTwitterUnsupportedUrl") };
       default:
         return { text: t("errorNotFound") };
     }

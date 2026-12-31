@@ -57,6 +57,7 @@ export const siteConfig = {
   enableTwitch: process.env.ENABLE_TWITCH !== "false",
   enableInstagram: process.env.ENABLE_INSTAGRAM !== "false",
   enableSoundcloud: process.env.ENABLE_SOUNDCLOUD !== "false",
+  enableTwitter: process.env.ENABLE_TWITTER !== "false",
 
   /** Custom error messages shown when a platform is disabled. Empty = fallback to i18n default. */
   youtubeDisabledMessage: process.env.YOUTUBE_DISABLED_MESSAGE ?? "",
@@ -69,4 +70,6 @@ export const siteConfig = {
   instagramDisabledHref: process.env.INSTAGRAM_DISABLED_HREF ?? "",
   soundcloudDisabledMessage: process.env.SOUNDCLOUD_DISABLED_MESSAGE ?? "",
   soundcloudDisabledHref: process.env.SOUNDCLOUD_DISABLED_HREF ?? "",
+  twitterDisabledMessage: process.env.TWITTER_DISABLED_MESSAGE ?? "",
+  twitterDisabledHref: process.env.TWITTER_DISABLED_HREF ?? "",
 } as const;
