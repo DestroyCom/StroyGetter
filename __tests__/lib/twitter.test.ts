@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildTwitterFormats,
   canonicalTwitterUrl,
-  classifyTwitterError,
   isTwitterFormatId,
   isTwitterGif,
   isTwitterHost,
@@ -126,25 +125,5 @@ describe("format ids", () => {
   it("adds the audio stream to HLS formats only", () => {
     expect(twitterFormatSelector("http-2176")).toBe("http-2176");
     expect(twitterFormatSelector("hls-1523")).toBe("hls-1523+bestaudio/hls-1523");
-  });
-});
-
-// Messages come from yt-dlp's twitter extractor (2026.12.12)
-describe("classifyTwitterError", () => {
-  it.each([
-    ["ERROR: [twitter] 1: NSFW tweet requires authentication. Use --cookies", "LOGIN_REQUIRED"],
-    [
-      "ERROR: [twitter] 1: You are not authorized to view this protected tweet. Use --cookies",
-      "LOGIN_REQUIRED",
-    ],
-    ["ERROR: [twitter] 1: No video could be found in this tweet", "NO_VIDEO"],
-    ["ERROR: [twitter] 1: Media #2 is not a video", "NO_VIDEO"],
-    ["ERROR: No suitable extractor found for URL https://example.com", "NO_VIDEO"],
-    ["ERROR: [twitter] 1: Video #4 is unavailable", "UNAVAILABLE"],
-    ["ERROR: [twitter] 1: Requested tweet is unavailable", "UNAVAILABLE"],
-    ["ERROR: [twitter] 1: Twitter API says: This Post is from a suspended account", "UNAVAILABLE"],
-    ["ERROR: [twitter] 1: Unable to download JSON metadata: HTTP Error 503", "FETCH_FAILED"],
-  ])("%s", (message, code) => {
-    expect(classifyTwitterError(message)).toBe(`TWITTER_${code}`);
   });
 });

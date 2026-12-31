@@ -2,7 +2,8 @@ import type { FormatData } from "@/lib/types";
 import { TWITTER_ITAG } from "@/lib/types";
 
 /**
- * X (Twitter) helpers: URL parsing, yt-dlp format selection and error mapping.
+ * X (Twitter) specifics: post URLs, yt-dlp restrictions and format list. The rest goes
+ * through the shared pipeline (lib/media-route.ts).
  *
  * Everything here works without an X account. X serves public posts to logged-out
  * visitors, but hides protected accounts and most age-restricted posts from them.
@@ -47,18 +48,11 @@ const EXTRACTOR = "twitter";
  */
 export const TWITTER_YTDLP_OPT = {
   useExtractors: EXTRACTOR,
-  noPlaylist: true,
   // A post can hold several videos: take the first one unless the URL selects another
   playlistItems: "1",
 } as const;
 
-export const TWITTER_YTDLP_ARGS = [
-  "--use-extractors",
-  EXTRACTOR,
-  "--no-playlist",
-  "--playlist-items",
-  "1",
-];
+export const TWITTER_YTDLP_ARGS = ["--use-extractors", EXTRACTOR, "--playlist-items", "1"];
 
 export type TwitterYtDlpFormat = {
   format_id: string;
@@ -116,25 +110,4 @@ export function isTwitterFormatId(formatId: string): boolean {
 /** yt-dlp `-f` value. HLS video streams have no sound, so the audio stream is added. */
 export function twitterFormatSelector(formatId: string): string {
   return isHls(formatId) ? `${formatId}+bestaudio/${formatId}` : formatId;
-}
-
-export type TwitterErrorCode =
-  "TWITTER_LOGIN_REQUIRED" | "TWITTER_NO_VIDEO" | "TWITTER_UNAVAILABLE" | "TWITTER_FETCH_FAILED";
-
-/** Maps yt-dlp's error output to a code the UI can translate. */
-export function classifyTwitterError(message: string): TwitterErrorCode {
-  if (/requires authentication|not authorized|log ?in|age-restricted/i.test(message)) {
-    return "TWITTER_LOGIN_REQUIRED";
-  }
-  if (/no video could be found|is not a video|no suitable extractor/i.test(message)) {
-    return "TWITTER_NO_VIDEO";
-  }
-  if (
-    /twitter api says|tweet is unavailable|(?:video|media) #\d+ is unavailable|suspended|empty json/i.test(
-      message
-    )
-  ) {
-    return "TWITTER_UNAVAILABLE";
-  }
-  return "TWITTER_FETCH_FAILED";
 }

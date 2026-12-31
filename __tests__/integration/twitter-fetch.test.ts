@@ -4,13 +4,12 @@
  * Requires network access to X and a working yt-dlp binary.
  */
 import * as fs from "node:fs";
-import * as os from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
+import { getMediaFile } from "@/lib/media-download";
+import { type MediaRef, resolveTwitterRef } from "@/lib/media-ref";
 import { getServerConf } from "@/lib/server-conf";
-import { canonicalTwitterUrl, twitterFormatSelector } from "@/lib/twitter";
-import { downloadTwitterToFile, extractMp3 } from "@/lib/twitter-download";
+import { twitterFormatSelector } from "@/lib/twitter";
 
 // Public post with a video, also used by yt-dlp's own tests
 const VIDEO_URL = "https://twitter.com/starwars/status/665052190608723968";
@@ -31,18 +30,24 @@ describe("X fetch integration — real network required", () => {
       expect(result.hasAudio).toBe(true);
 
       const { ffmpegPath } = await getServerConf();
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stroygetter-x-"));
-      try {
-        const url = canonicalTwitterUrl(VIDEO_URL) as string;
-        const smallest = result.format.at(-1).formatId as string;
-        const video = path.join(dir, "video.mp4");
-        const mp3 = path.join(dir, "audio.mp3");
-        await downloadTwitterToFile(url, twitterFormatSelector(smallest), video, ffmpegPath);
-        expect(fs.statSync(video).size).toBeGreaterThan(10_000);
-        await extractMp3(ffmpegPath, video, mp3);
-        expect(fs.statSync(mp3).size).toBeGreaterThan(10_000);
-      } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+      const quality = result.format.at(-1).formatId as string;
+      const base = {
+        ref: resolveTwitterRef(VIDEO_URL) as MediaRef,
+        title: "X test",
+        ipHash: "test",
+        ffmpegPath,
+      };
+      for (const file of [
+        await getMediaFile({
+          ...base,
+          output: "video",
+          quality,
+          format: twitterFormatSelector(quality),
+        }),
+        await getMediaFile({ ...base, output: "audio", format: "bestaudio/best" }),
+      ]) {
+        if (file.kind !== "file") throw new Error(`Refused: ${file.reason}`);
+        expect(fs.statSync(file.path).size).toBeGreaterThan(10_000);
       }
     },
     120_000

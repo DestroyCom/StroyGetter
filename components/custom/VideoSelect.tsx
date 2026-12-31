@@ -33,10 +33,37 @@ class YoutubeBlockedError extends Error {
   }
 }
 
-/** Thrown when the server refuses a YouTube download because a quota is reached. */
+/** Failures of the source itself, reported by the TikTok, Twitch and X routes. */
+const MEDIA_ERROR_KEYS = {
+  MEDIA_PRIVATE: "errorMediaPrivate",
+  MEDIA_UNAVAILABLE: "errorMediaUnavailable",
+  SOURCE_BLOCKED: "errorSourceBlocked",
+  MEDIA_NO_VIDEO: "errorTwitterNoVideo",
+} as const;
+type MediaErrorCode = keyof typeof MEDIA_ERROR_KEYS;
+
+const isMediaErrorCode = (code: unknown): code is MediaErrorCode =>
+  typeof code === "string" && Object.hasOwn(MEDIA_ERROR_KEYS, code);
+
+class SourceError extends Error {
+  constructor(readonly code: MediaErrorCode) {
+    super(code);
+  }
+}
+
+async function readMediaErrorCode(res: Response): Promise<MediaErrorCode | null> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    return isMediaErrorCode(body.error) ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Thrown when the server refuses a download because a limit is reached. */
 class QuotaError extends Error {
   constructor(readonly reason: QuotaReason) {
-    super(`YOUTUBE_QUOTA:${reason}`);
+    super(`QUOTA:${reason}`);
   }
 }
 
@@ -44,7 +71,8 @@ async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
   if (res.status !== 429 && res.status !== 503) return null;
   try {
     const body = (await res.json()) as { error?: string; reason?: QuotaReason };
-    return body.error === "YOUTUBE_QUOTA" && body.reason ? body.reason : null;
+    const isQuota = body.error === "YOUTUBE_QUOTA" || body.error === "DOWNLOAD_QUOTA";
+    return isQuota && body.reason ? body.reason : null;
   } catch {
     return null;
   }
@@ -65,22 +93,16 @@ type TwitchFmt = "twitch-video" | "twitch-audio";
 type TwitterFmt = "twitter-video" | "twitter-audio";
 type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | TwitterFmt;
 
-/** Error codes returned by the server for X posts → translation keys. */
-const TWITTER_ERROR_KEYS = {
-  TWITTER_LOGIN_REQUIRED: "errorTwitterLoginRequired",
-  TWITTER_NO_VIDEO: "errorTwitterNoVideo",
-  TWITTER_UNAVAILABLE: "errorTwitterUnavailable",
-  TWITTER_UNSUPPORTED_URL: "errorTwitterUnsupportedUrl",
-  TWITTER_FETCH_FAILED: "errorFetch",
-} as const;
-
-type TwitterErrorCode = keyof typeof TWITTER_ERROR_KEYS;
-
-const isTwitterError = (code: string): code is TwitterErrorCode => code in TWITTER_ERROR_KEYS;
-
 interface Props {
   source: "youtube" | "tiktok" | "twitch" | "twitter";
 }
+
+const SOURCE_NAMES: Record<Props["source"], string> = {
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  twitch: "Twitch",
+  twitter: "X",
+};
 
 export const VideoSelect = ({ source }: Props) => {
   const router = useRouter();
@@ -246,9 +268,15 @@ export const VideoSelect = ({ source }: Props) => {
                 ? t("errorTwitchVodDisabled")
                 : value.error === "YOUTUBE_BLOCKED"
                   ? t("errorYoutubeBlocked")
-                  : isTwitterError(value.error)
-                    ? t(TWITTER_ERROR_KEYS[value.error as TwitterErrorCode])
-                    : value.error;
+                  : isMediaErrorCode(value.error)
+                    ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
+                        source: SOURCE_NAMES[source],
+                      })
+                    : value.error === "TWITTER_UNSUPPORTED_URL"
+                      ? t("errorTwitterUnsupportedUrl")
+                      : value.error === "FETCH_FAILED"
+                        ? t("errorFetch")
+                        : value.error;
           track("error_displayed", { type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -345,7 +373,8 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitter-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
       else if (fmt === "twitter-audio")
         apiUrl = `/api/download/twitter-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
-      else apiUrl = `/api/download/tiktok-audio?url=${encoded}`;
+      else
+        apiUrl = `/api/download/tiktok-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
 
       // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
       // Errors still surface here as HTTP errors.
@@ -354,6 +383,8 @@ export const VideoSelect = ({ source }: Props) => {
         if (res.status === 503 && (await isYoutubeBlockedResponse(res.clone()))) {
           throw new YoutubeBlockedError();
         }
+        const mediaError = await readMediaErrorCode(res.clone());
+        if (mediaError) throw new SourceError(mediaError);
         const quotaReason = await readQuotaReason(res);
         throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
       }
@@ -391,10 +422,10 @@ export const VideoSelect = ({ source }: Props) => {
       if (e instanceof QuotaError) {
         const message =
           e.reason === "personal"
-            ? t("errorQuotaPersonal")
+            ? t("errorQuotaPersonal", { source: SOURCE_NAMES[source] })
             : e.reason === "global"
-              ? t("errorQuotaGlobal")
-              : t("errorQuotaBusy");
+              ? t("errorQuotaGlobal", { source: SOURCE_NAMES[source] })
+              : t("errorQuotaBusy", { source: SOURCE_NAMES[source] });
         track("error_displayed", { type: "quota_error", message: e.reason });
         setDownloadError(message);
         setShowNativeCta(true);
@@ -402,6 +433,10 @@ export const VideoSelect = ({ source }: Props) => {
         track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
+      } else if (e instanceof SourceError) {
+        track("error_displayed", { type: "source_error", message: e.code });
+        setDownloadError(t(MEDIA_ERROR_KEYS[e.code], { source: SOURCE_NAMES[source] }));
+        setShowNativeCta(e.code === "SOURCE_BLOCKED");
       } else {
         track("error_displayed", { type: "download_error", message: t("errorDownload") });
         setDownloadError(t("errorDownload"));
