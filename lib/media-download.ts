@@ -52,12 +52,13 @@ export async function getMediaFile(req: MediaRequest): Promise<MediaResult> {
     return { pending, joined: false };
   };
 
-  const { pending, joined } = joinOrStart();
-  const result = await pending;
-  // A quota refusal belongs to the request that started the download: whoever joined it
-  // gets its own decision.
-  if (joined && result.kind === "quota" && result.reason !== "busy") return joinOrStart().pending;
-  return result;
+  for (;;) {
+    const { pending, joined } = joinOrStart();
+    const result = await pending;
+    // A quota refusal belongs to the request that started the download: whoever joined it
+    // tries again, until it gets a file or its own refusal.
+    if (!joined || result.kind !== "quota" || result.reason === "busy") return result;
+  }
 }
 
 async function resolveFile(req: MediaRequest, quality: string): Promise<MediaResult> {
@@ -81,6 +82,10 @@ async function resolveFile(req: MediaRequest, quality: string): Promise<MediaRes
       if (denied) return { kind: "quota", ...denied };
     }
     await fs.promises.rename(workPath, outPath);
+  } catch (err) {
+    // The queue refused the conversion of a cached video
+    if (err instanceof DownloadBusyError) return { kind: "quota", ...busy(ref.key) };
+    throw err;
   } finally {
     await removeLeftovers(workBase);
   }
@@ -88,6 +93,11 @@ async function resolveFile(req: MediaRequest, quality: string): Promise<MediaRes
   await saveFileRecord(outPath, { key: ref.key, quality, title: req.title });
   log.info({ key: ref.key, quality, fromCachedVideo: local }, "Media file ready");
   return { kind: "file", path: outPath, cacheHit: false };
+}
+
+function busy(key: string): QuotaDenied {
+  getLog("media-download").warn({ key }, "Download queue busy — request refused");
+  return { reason: "busy", retryAfterSec: 60 };
 }
 
 /** Null once the file is at `workPath`, or why the limits refused the download. */
@@ -118,8 +128,7 @@ async function downloadWithinLimits(
   } catch (err) {
     if (err instanceof DownloadBusyError) {
       quota.release();
-      log.warn({ key: req.ref.key }, "Download queue busy — request refused");
-      return { reason: "busy", retryAfterSec: 60 };
+      return busy(req.ref.key);
     }
     quota.refund();
     throw err;
@@ -187,7 +196,10 @@ function extractMp3(ffmpegPath: string, input: string, output: string): Promise<
   );
 }
 
-/** MP3 from an MP4 of the same post that is already on disk: no request to the source. */
+/**
+ * MP3 from an MP4 of the same post that is already on disk: no request to the source, so no
+ * quota, but ffmpeg still takes a slot. Throws `DownloadBusyError` when the queue is full.
+ */
 async function extractFromCachedVideo(
   req: MediaRequest & { output: "audio" },
   outPath: string
@@ -199,9 +211,12 @@ async function extractFromCachedVideo(
   const video = videos.find((f) => fs.existsSync(f.path));
   if (!video) return false;
   try {
-    await extractMp3(req.ffmpegPath, video.path, outPath);
+    await getMediaGate(req.ref.source).withSlot(() =>
+      extractMp3(req.ffmpegPath, video.path, outPath)
+    );
     return true;
   } catch (err) {
+    if (err instanceof DownloadBusyError) throw err;
     getLog("media-download").warn({ err, path: video.path }, "Cached video has no usable audio");
     return false;
   }

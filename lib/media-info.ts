@@ -44,9 +44,10 @@ const EXTRACT_TIMEOUT_MS = 60_000;
 const DEFAULT_TTL_HOURS = 24;
 const INFO_VERSION = 1;
 
-const KEY_PREFIX: Record<MediaSource, string> = {
-  tiktok: "https://www.tiktok.com/",
-  twitch: "https://clips.twitch.tv/",
+/** Found in every `MediaRef.key` of the source, unresolved short links included. */
+const KEY_DOMAIN: Record<MediaSource, string> = {
+  tiktok: "tiktok.com/",
+  twitch: "twitch.tv/",
   twitter: "https://x.com/",
 };
 
@@ -96,9 +97,9 @@ export function buildMediaInfo(source: MediaSource, dump: YtDlpDump): MediaInfo 
 }
 
 /** TikTok signs its thumbnails: `x-expires` is a Unix time in seconds. */
-export function isThumbnailExpired(thumbnail: string, now = Date.now()): boolean {
+export function thumbnailExpiresAt(thumbnail: string): number {
   const expires = /[?&]x-expires=(\d+)/.exec(thumbnail)?.[1];
-  return !!expires && Number(expires) * 1000 <= now;
+  return expires ? Number(expires) * 1000 : Infinity;
 }
 
 export function serializeMediaInfo(info: MediaInfo): string {
@@ -111,7 +112,7 @@ export function parseMediaInfo(json: string | null, now = Date.now()): MediaInfo
   try {
     const { v, ...info } = JSON.parse(json) as MediaInfo & { v: number };
     if (v !== INFO_VERSION || !Array.isArray(info.formats)) return null;
-    return isThumbnailExpired(info.thumbnail, now) ? null : info;
+    return thumbnailExpiresAt(info.thumbnail) <= now ? null : info;
   } catch {
     return null;
   }
@@ -168,7 +169,9 @@ async function extract(ref: MediaRef): Promise<MediaInfo> {
   }
 }
 
-const memory = new TtlCache<MediaInfo>(10 * 60 * 1000, 200);
+const memory = new TtlCache<MediaInfo>(10 * 60 * 1000, 200, Date.now, (info) =>
+  thumbnailExpiresAt(info.thumbnail)
+);
 
 /** Memory → SQLite → yt-dlp. A failing database only costs a request to the source. */
 export function getMediaInfo(ref: MediaRef): Promise<MediaInfo> {
@@ -202,10 +205,10 @@ export function getMediaInfo(ref: MediaRef): Promise<MediaInfo> {
 export async function clearExpiredMediaInfo(now = Date.now()): Promise<number> {
   const prisma = await db();
   let cleared = 0;
-  for (const source of Object.keys(KEY_PREFIX) as MediaSource[]) {
+  for (const source of Object.keys(KEY_DOMAIN) as MediaSource[]) {
     const { count } = await prisma.video.updateMany({
       where: {
-        url: { startsWith: KEY_PREFIX[source] },
+        url: { contains: KEY_DOMAIN[source] },
         infoFetchedAt: { lt: new Date(now - getMediaInfoTtlMs(source)) },
       },
       data: { infoJson: null, infoFetchedAt: null },

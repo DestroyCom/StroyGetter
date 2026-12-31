@@ -39,6 +39,16 @@ describe("classifyMediaError", () => {
     ).toBeNull();
     expect(classifyMediaError("ERROR: Requested format is not available")).toBeNull();
     expect(classifyMediaError("WARNING: Log in for access\nERROR: disk full")).toBeNull();
+    expect(
+      classifyMediaError("WARNING: HTTP Error 429: Too Many Requests\nERROR: disk full")
+    ).toBeNull();
+  });
+
+  it("reads gallery-dl errors too", () => {
+    expect(classifyMediaError("[tiktok][error] You do not have permission to view this post")).toBe(
+      "MEDIA_PRIVATE"
+    );
+    expect(classifyMediaError("[tiktok][warning] HTTP Error 429")).toBeNull();
   });
 });
 

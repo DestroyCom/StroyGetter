@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildMediaInfo,
+  clearExpiredMediaInfo,
   extractTwitchFormats,
   getMediaInfoTtlMs,
-  isThumbnailExpired,
   parseMediaInfo,
   serializeMediaInfo,
+  thumbnailExpiresAt,
 } from "@/lib/media-info";
 import { getMediaLimits } from "@/lib/media-limits";
+
+const { updateMany } = vi.hoisted(() => ({ updateMany: vi.fn(async () => ({ count: 1 })) }));
+vi.mock("@/lib/prisma", () => ({ prisma: { video: { updateMany } } }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -37,7 +41,7 @@ describe("stored info", () => {
 
   it("is dropped once the thumbnail signature expires", () => {
     expect(parseMediaInfo(serializeMediaInfo(info), 2_000_000)).toBeNull();
-    expect(isThumbnailExpired("https://static-cdn.jtvnw.net/a.jpg")).toBe(false);
+    expect(thumbnailExpiresAt("https://static-cdn.jtvnw.net/a.jpg")).toBe(Infinity);
   });
 
   it("ignores corrupt rows and other versions", () => {
@@ -69,4 +73,19 @@ describe("configuration", () => {
     expect(getMediaInfoTtlMs("tiktok")).toBe(0);
     expect(getMediaLimits("twitch")).toMatchObject({ maxConcurrent: 3, perIpPerDay: 0 });
   });
+});
+
+it("clears expired info under every key form, unresolved short links included", async () => {
+  expect(await clearExpiredMediaInfo()).toBe(2);
+  const [tiktok, twitch] = (
+    updateMany.mock.calls as unknown as Array<[{ where: { url: { contains: string } } }]>
+  ).map(([args]) => args.where.url.contains);
+  for (const key of [
+    "https://www.tiktok.com/@_/video/1",
+    "https://vm.tiktok.com/SHORT",
+    "https://tiktok.com/t/SHORT",
+  ]) {
+    expect(key).toContain(tiktok);
+  }
+  expect("https://clips.twitch.tv/Slug").toContain(twitch);
 });
