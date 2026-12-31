@@ -33,8 +33,13 @@ export const getSoundcloudInfos = async (url: string): Promise<VideoData | { err
       format: [],
     };
   } catch (err) {
-    log.error({ url: trackUrl, err, durationMs: Date.now() - startTime }, "SoundCloud info failed");
+    const durationMs = Date.now() - startTime;
+    if (err instanceof SoundcloudError) {
+      log.warn({ url: trackUrl, code: err.code, durationMs }, "SoundCloud track not downloadable");
+      return { error: err.code };
+    }
+    log.error({ url: trackUrl, err, durationMs }, "SoundCloud info failed");
     // A raw yt-dlp error holds the whole command line, private links included: keep it in the logs
-    return { error: err instanceof SoundcloudError ? err.code : "SOUNDCLOUD_FAILED" };
+    return { error: "SOUNDCLOUD_FAILED" };
   }
 };
