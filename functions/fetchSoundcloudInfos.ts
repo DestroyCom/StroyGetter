@@ -1,7 +1,7 @@
 "use server";
 
 import { logger } from "@/lib/logger";
-import { getSoundcloudTrack } from "@/lib/soundcloud-info";
+import { getSoundcloudTrack, SoundcloudError } from "@/lib/soundcloud-info";
 import { normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 import type { VideoData } from "@/lib/types";
 
@@ -33,8 +33,8 @@ export const getSoundcloudInfos = async (url: string): Promise<VideoData | { err
       format: [],
     };
   } catch (err) {
-    const error = err instanceof Error ? err.message : "Failed to fetch SoundCloud info";
     log.error({ url: trackUrl, err, durationMs: Date.now() - startTime }, "SoundCloud info failed");
-    return { error };
+    // A raw yt-dlp error holds the whole command line, private links included: keep it in the logs
+    return { error: err instanceof SoundcloudError ? err.code : "SOUNDCLOUD_FAILED" };
   }
 };

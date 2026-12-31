@@ -40,6 +40,38 @@ class QuotaError extends Error {
   }
 }
 
+/** Error codes returned for SoundCloud tracks, with their message. */
+const SOUNDCLOUD_ERROR_KEYS = {
+  SOUNDCLOUD_NOT_TRACK: "errorSoundcloudNotTrack",
+  SOUNDCLOUD_PROTECTED: "errorSoundcloudProtected",
+  SOUNDCLOUD_NOT_FOUND: "errorSoundcloudNotFound",
+  SOUNDCLOUD_FAILED: "errorFetch",
+} as const;
+
+type SoundcloudCode = keyof typeof SOUNDCLOUD_ERROR_KEYS;
+
+const isSoundcloudCode = (code: unknown): code is SoundcloudCode =>
+  typeof code === "string" && Object.hasOwn(SOUNDCLOUD_ERROR_KEYS, code);
+
+const soundcloudErrorKey = (code: unknown) =>
+  isSoundcloudCode(code) ? SOUNDCLOUD_ERROR_KEYS[code] : undefined;
+
+class SoundcloudRefusedError extends Error {
+  constructor(readonly code: SoundcloudCode) {
+    super(code);
+  }
+}
+
+async function readSoundcloudCode(res: Response): Promise<SoundcloudCode | null> {
+  if (res.status !== 422) return null;
+  try {
+    const body = (await res.json()) as { error?: string };
+    return isSoundcloudCode(body.error) ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
   if (res.status !== 429 && res.status !== 503) return null;
   try {
@@ -210,6 +242,7 @@ export const VideoSelect = ({ source }: Props) => {
           return;
         }
         if (value.error) {
+          const soundcloudKey = soundcloudErrorKey(value.error);
           const errorMessage =
             value.error === "AGE_RESTRICTED"
               ? t("errorAgeRestricted")
@@ -217,14 +250,10 @@ export const VideoSelect = ({ source }: Props) => {
                 ? t("errorTwitchVodDisabled")
                 : value.error === "YOUTUBE_BLOCKED"
                   ? t("errorYoutubeBlocked")
-                  : value.error === "SOUNDCLOUD_NOT_TRACK"
-                    ? t("errorSoundcloudNotTrack")
-                    : value.error === "SOUNDCLOUD_PROTECTED"
-                      ? t("errorSoundcloudProtected")
-                      : value.error === "SOUNDCLOUD_NOT_FOUND"
-                        ? t("errorSoundcloudNotFound")
-                        : value.error;
-          track("error_displayed", { type: "video_load_error", message: value.error });
+                  : soundcloudKey
+                    ? t(soundcloudKey)
+                    : value.error;
+          track("error_displayed", { type: "video_load_error", message: value.error, source });
           setError(errorMessage);
           setIsLoading(false);
           return;
@@ -249,7 +278,7 @@ export const VideoSelect = ({ source }: Props) => {
       })
       .catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "fetch_failed";
-        track("error_displayed", { type: "fetch_error", message });
+        track("error_displayed", { type: "fetch_error", message, source });
         setError(t("errorFetch"));
         setIsLoading(false);
       });
@@ -296,7 +325,7 @@ export const VideoSelect = ({ source }: Props) => {
     });
 
     if (fmt === "library-ready") {
-      track("library_ready_used", { video_id: videoId, title: videoData.title });
+      track("library_ready_used", { video_id: videoId, title: videoData.title, source });
     }
 
     try {
@@ -325,6 +354,8 @@ export const VideoSelect = ({ source }: Props) => {
         if (res.status === 503 && (await isYoutubeBlockedResponse(res.clone()))) {
           throw new YoutubeBlockedError();
         }
+        const soundcloudCode = await readSoundcloudCode(res.clone());
+        if (soundcloudCode) throw new SoundcloudRefusedError(soundcloudCode);
         const quotaReason = await readQuotaReason(res);
         throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
       }
@@ -357,6 +388,7 @@ export const VideoSelect = ({ source }: Props) => {
       track("download_failed", {
         ...(videoId !== undefined && { video_id: videoId }),
         reason,
+        format: fmt,
         source,
       });
       if (e instanceof QuotaError) {
@@ -373,8 +405,15 @@ export const VideoSelect = ({ source }: Props) => {
         track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
+      } else if (e instanceof SoundcloudRefusedError) {
+        track("error_displayed", { type: "source_error", message: e.code, source });
+        setDownloadError(t(SOUNDCLOUD_ERROR_KEYS[e.code]));
       } else {
-        track("error_displayed", { type: "download_error", message: t("errorDownload") });
+        track("error_displayed", {
+          type: "download_error",
+          message: t("errorDownload"),
+          source,
+        });
         setDownloadError(t("errorDownload"));
       }
     }
