@@ -214,6 +214,7 @@
     "quotaNativeCta": "Prueba la app de escritorio gratuita: sin límites, descarga desde tu propia conexión.",
     "errorMediaPrivate": "Esta publicación de {source} es privada o requiere iniciar sesión, así que no se puede descargar aquí.",
     "errorMediaUnavailable": "Esta publicación de {source} ya no está disponible.",
+    "errorMediaMissingOrBlocked": "No se puede acceder a esta publicación de {source}: fue eliminada o {source} está bloqueando nuestro servidor. Si aún se abre en tu navegador, prueba la app de escritorio gratuita: descarga desde tu propia conexión.",
     "errorSourceBlocked": "{source} está bloqueando nuestro servidor en este momento. Intenta más tarde o usa la app de escritorio gratuita: descarga desde tu propia conexión.",
     "errorFetch": "Ocurrió un error al obtener la información del video.",
     "errorAgeRestricted": "StroyGetter aún no es compatible con videos privados o con restricción de edad.",

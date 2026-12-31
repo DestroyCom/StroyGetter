@@ -19,15 +19,15 @@ const TIKTOK_FORMATS: FormatData[] = [
 export const getTikTokInfos = async (
   url: string
 ): Promise<VideoData | TikTokPhotoData | { error: string }> => {
-  const ref = await resolveTiktokRef(url);
-  if (!ref) {
-    log.warn({ url }, "URL validation failed — not a valid TikTok URL");
-    return { error: "Invalid URL" };
-  }
-  if (ref.kind === "photo") return getTikTokPhotoInfos(ref.url);
-
   const startTime = Date.now();
   try {
+    const ref = await resolveTiktokRef(url);
+    if (!ref) {
+      log.warn({ url }, "URL validation failed — not a valid TikTok URL");
+      return { error: "Invalid URL" };
+    }
+    if (ref.kind === "photo") return await getTikTokPhotoInfos(ref.url);
+
     const info = await getMediaInfo(ref);
     log.info({ key: ref.key, durationMs: Date.now() - startTime }, "TikTok info ready");
     return {

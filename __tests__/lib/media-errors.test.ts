@@ -4,7 +4,10 @@ import { classifyMediaError, MediaError, mediaErrorResponse } from "@/lib/media-
 // Messages raised by yt-dlp's TikTok and Twitch extractors
 describe("classifyMediaError", () => {
   it.each([
-    ["ERROR: [TikTok] 1: Your IP address is blocked from accessing this post", "SOURCE_BLOCKED"],
+    [
+      "ERROR: [TikTok] 1: Your IP address is blocked from accessing this post",
+      "MEDIA_MISSING_OR_BLOCKED",
+    ],
     ["ERROR: [TikTok] 1: HTTP Error 429: Too Many Requests", "SOURCE_BLOCKED"],
     [
       "ERROR: [TikTok] 1: You do not have permission to view this post. Log into an account that has access",

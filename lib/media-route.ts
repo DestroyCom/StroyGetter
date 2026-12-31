@@ -46,7 +46,14 @@ export function handleMediaDownload(request: Request, route: MediaRouteOptions):
     const options = route.options(params);
     if (options instanceof Response) return options;
 
-    const ref = await route.resolveRef(url);
+    let ref: MediaRef | null;
+    try {
+      ref = await route.resolveRef(url);
+    } catch (err) {
+      if (!(err instanceof MediaError)) throw err;
+      log.warn({ url, code: err.code }, "Link leads to no post");
+      return mediaErrorResponse(err);
+    }
     if (!ref) {
       log.warn({ url }, "Invalid URL");
       return new Response("Invalid URL", { status: 400 });

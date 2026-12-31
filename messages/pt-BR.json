@@ -214,6 +214,7 @@
     "quotaNativeCta": "Experimente o app de desktop gratuito: sem limites, ele baixa pela sua própria conexão.",
     "errorMediaPrivate": "Esta publicação ({source}) é privada ou exige login, então não pode ser baixada aqui.",
     "errorMediaUnavailable": "Esta publicação ({source}) não está mais disponível.",
+    "errorMediaMissingOrBlocked": "Não foi possível acessar esta publicação ({source}): ela foi excluída ou nosso servidor está bloqueado. Se ela ainda abre no seu navegador, tente o app de desktop gratuito: ele baixa pela sua própria conexão.",
     "errorSourceBlocked": "Nosso servidor está bloqueado no momento ({source}). Tente mais tarde ou use o app de desktop gratuito: ele baixa pela sua própria conexão.",
     "errorFetch": "Ocorreu um erro ao obter informações do vídeo.",
     "errorAgeRestricted": "O StroyGetter ainda não suporta vídeos privados ou com restrição de idade.",

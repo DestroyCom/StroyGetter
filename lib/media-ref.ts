@@ -1,3 +1,4 @@
+import { MediaError } from "@/lib/media-errors";
 import { tiktok_validate, twitch_validate } from "@/lib/serverUtils";
 import { TtlCache } from "@/lib/youtube-info-cache";
 
@@ -53,6 +54,8 @@ async function followShortLink(shortUrl: string): Promise<MediaRef> {
     if (next.protocol !== "https:" || !/(^|\.)tiktok\.com$/.test(next.hostname)) break;
     const ref = parseTiktokPostUrl(next.href);
     if (ref) return ref;
+    // TikTok sends dead share links to its home page
+    if (next.pathname === "/") throw new MediaError("MEDIA_UNAVAILABLE");
     current = next.href;
   }
   throw new Error("Short link does not lead to a TikTok post");
@@ -61,7 +64,10 @@ async function followShortLink(shortUrl: string): Promise<MediaRef> {
 // A short link always leads to the same post. Failures are not cached.
 const shortLinks = new TtlCache<MediaRef>(24 * 60 * 60 * 1000, 500);
 
-/** Null when `url` is not a TikTok post or share link. */
+/**
+ * Null when `url` is not a TikTok post or share link. Throws `MediaError` for a share link
+ * that no longer leads to a post.
+ */
 export async function resolveTiktokRef(url: string): Promise<MediaRef | null> {
   const trimmed = url.trim();
   if (!tiktok_validate(trimmed)) return null;
@@ -71,7 +77,8 @@ export async function resolveTiktokRef(url: string): Promise<MediaRef | null> {
   const key = trimmed.replace(/\/+$/, "");
   try {
     return await shortLinks.get(key, () => followShortLink(trimmed));
-  } catch {
+  } catch (err) {
+    if (err instanceof MediaError) throw err;
     // yt-dlp follows short links itself: carry on as a video, keyed by the short link
     return {
       source: "tiktok",
