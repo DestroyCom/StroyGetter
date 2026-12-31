@@ -149,6 +149,11 @@ describe("detectSource", () => {
   it("returns null for a Twitch VOD URL (VODs disabled)", () => {
     expect(detectSource("https://www.twitch.tv/videos/1234567890")).toBeNull();
   });
+  it("returns 'twitter' for an X post, null for other X links", () => {
+    expect(detectSource("https://x.com/user/status/123456789")).toBe("twitter");
+    expect(detectSource("https://twitter.com/user/status/123456789")).toBe("twitter");
+    expect(detectSource("https://x.com/user")).toBeNull();
+  });
   it("returns 'twitch' for a Twitch clip URL", () => {
     expect(detectSource("https://clips.twitch.tv/SomeCoolSlugHere")).toBe("twitch");
   });

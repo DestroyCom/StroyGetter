@@ -15,6 +15,12 @@ export function GetterInputServer({ defaultFormat }: { defaultFormat?: string } 
     twitch: siteConfig.twitchDisabledMessage
       ? { text: siteConfig.twitchDisabledMessage, href: siteConfig.twitchDisabledHref || undefined }
       : undefined,
+    twitter: siteConfig.twitterDisabledMessage
+      ? {
+          text: siteConfig.twitterDisabledMessage,
+          href: siteConfig.twitterDisabledHref || undefined,
+        }
+      : undefined,
   };
 
   return <GetterInput disabledMessages={disabledMessages} defaultFormat={defaultFormat} />;

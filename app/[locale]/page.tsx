@@ -145,6 +145,24 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           },
         ]
       : []),
+    ...(siteConfig.enableTwitter
+      ? [
+          {
+            Icon: Film,
+            title: t("formatTwitterTitle"),
+            meta: t("formatTwitterMeta"),
+            desc: t("formatTwitterDesc"),
+            features: [
+              t("formatTwitterFeature1"),
+              t("formatTwitterFeature2"),
+              t("formatTwitterFeature3"),
+            ],
+            featured: false,
+            badge: t("formatTwitterBadge"),
+            learnMore: { href: "/twitter" as const, label: t("formatTwitterLearnMore") },
+          },
+        ]
+      : []),
   ];
 
   const FAQS = [

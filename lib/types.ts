@@ -15,6 +15,7 @@ export interface VideoData {
     author: string;
   };
   format: FormatData[];
+  hasAudio?: boolean; // false = silent source (GIFs on X), hides the audio option
 }
 
 export const TIKTOK_ITAG = {
@@ -31,6 +32,10 @@ export const TWITCH_ITAG = {
 } as const;
 
 export type TwitchItag = (typeof TWITCH_ITAG)[keyof typeof TWITCH_ITAG];
+
+export const TWITTER_ITAG = {
+  VIDEO_BASE: 510,
+} as const;
 
 export interface TikTokPhotoImage {
   url: string;

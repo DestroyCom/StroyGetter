@@ -3,11 +3,13 @@
 import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { isTwitterHost } from "@/lib/twitter";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
+import { getTwitterInfos } from "./fetchTwitterInfos";
 
 const log = logger.child({ module: "fetch-video-infos" });
 
@@ -20,6 +22,11 @@ export const getVideoInfos = async (url: string) => {
 
   if (source === "twitch") {
     return getTwitchInfos(url);
+  }
+
+  // Also takes unsupported X links, to answer with a specific error
+  if (source === "twitter" || isTwitterHost(url)) {
+    return getTwitterInfos(url);
   }
 
   if (source !== "youtube") {

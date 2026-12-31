@@ -8,6 +8,7 @@ import { useDownloadState } from "@/components/custom/FetchPageShell";
 import { resolveVideoUrl } from "@/functions/resolveVideoUrl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
+import { canonicalTwitterUrl, isTwitterHost } from "@/lib/twitter";
 
 type DisabledMessage = { text: string; href?: string };
 
@@ -15,10 +16,14 @@ type DisabledMessages = {
   youtube?: DisabledMessage;
   tiktok?: DisabledMessage;
   twitch?: DisabledMessage;
+  twitter?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
-  v.includes("youtube.com") || v.includes("youtu.be") || v.includes("tiktok.com");
+  v.includes("youtube.com") ||
+  v.includes("youtu.be") ||
+  v.includes("tiktok.com") ||
+  isTwitterHost(v);
 
 export const GetterInput = ({
   disabledMessages,
@@ -40,6 +45,7 @@ export const GetterInput = ({
     "/youtube-to-wav",
     "/tiktok",
     "/twitch",
+    "/twitter",
     "/",
   ].includes(pathname)
     ? pathname
@@ -64,10 +70,14 @@ export const GetterInput = ({
 
   const resolveDisabledError = (msg: string): DisabledMessage => {
     if (msg === "TWITCH_VOD_DISABLED") return { text: t("errorTwitchVodDisabled") };
+    if (msg === "TWITTER_UNSUPPORTED_URL") return { text: t("errorTwitterUnsupportedUrl") };
     if (msg === "YOUTUBE_DISABLED" && disabledMessages?.youtube) return disabledMessages.youtube;
     if (msg === "TIKTOK_DISABLED" && disabledMessages?.tiktok) return disabledMessages.tiktok;
     if (msg === "TWITCH_DISABLED" && disabledMessages?.twitch) return disabledMessages.twitch;
-    if (["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED"].includes(msg))
+    if (msg === "TWITTER_DISABLED" && disabledMessages?.twitter) return disabledMessages.twitter;
+    if (
+      ["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED", "TWITTER_DISABLED"].includes(msg)
+    )
       return { text: t("errorPlatformDisabled") };
     return { text: t("errorNotFound") };
   };
@@ -76,6 +86,11 @@ export const GetterInput = ({
     // e.g. pasting an empty clipboard: nothing to resolve, don't call the server
     if (!value.trim()) {
       setError({ text: t("errorEmpty") });
+      return;
+    }
+    // Checked here too: production builds hide the message of errors thrown by server actions
+    if (isTwitterHost(value) && !canonicalTwitterUrl(value)) {
+      setError({ text: t("errorTwitterUnsupportedUrl") });
       return;
     }
     setError(null);

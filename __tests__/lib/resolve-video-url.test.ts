@@ -13,6 +13,17 @@ describe("resolveVideoUrl", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it("returns the canonical URL of an X post", async () => {
+    await expect(resolveVideoUrl("https://twitter.com/user/status/123?s=20&t=a")).resolves.toBe(
+      "https://x.com/i/status/123"
+    );
+  });
+
+  it("does not search YouTube for an X link that is not a post", async () => {
+    await expect(resolveVideoUrl("https://x.com/user")).rejects.toThrow("TWITTER_UNSUPPORTED_URL");
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it("searches YouTube with the trimmed text", async () => {
     search.mockResolvedValue({ results: [{ type: "Video", id: "Ub9q-lvoZHs" }] });
     await expect(resolveVideoUrl("  some song ")).resolves.toBe(

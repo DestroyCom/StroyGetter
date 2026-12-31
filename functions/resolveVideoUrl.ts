@@ -3,11 +3,13 @@
 import { getInnertube } from "@/lib/innertube";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
+import { canonicalTwitterUrl, isTwitterHost } from "@/lib/twitter";
 
 /**
  * Resolves a raw user input to a canonical video URL.
  * - Valid YouTube URL → returned as-is
  * - Valid TikTok URL  → returned as-is
+ * - X (Twitter) post   → canonical x.com URL, without tracking params
  * - Anything else    → treated as a YouTube search query via innertube
  */
 export const resolveVideoUrl = async (query: string): Promise<string> => {
@@ -28,7 +30,14 @@ export const resolveVideoUrl = async (query: string): Promise<string> => {
     return trimmed;
   }
 
+  if (source === "twitter") {
+    if (!siteConfig.enableTwitter) throw new Error("TWITTER_DISABLED");
+    return canonicalTwitterUrl(trimmed) ?? trimmed;
+  }
+
   if (twitch_is_vod(trimmed)) throw new Error("TWITCH_VOD_DISABLED");
+  // A profile, a Space…: searching YouTube for that link would return an unrelated video
+  if (isTwitterHost(trimmed)) throw new Error("TWITTER_UNSUPPORTED_URL");
 
   // Fall back to YouTube search
   if (!siteConfig.enableYoutube) throw new Error("YOUTUBE_DISABLED");

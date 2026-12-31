@@ -35,7 +35,7 @@ Live at [stroygetter.fr](https://stroygetter.fr).
 app/
   page.tsx                      # Home — URL input
   fetch/page.tsx                # Quality picker after URL submitted
-  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch)
+  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch, X)
 components/custom/              # GetterInput, VideoSelect, VideoLoading
 functions/                      # Server actions (fetchVideoinfos, getYoutubeUrl)
 lib/
@@ -88,6 +88,8 @@ pnpm dev                      # starts on http://localhost:3000
 | `TIKTOK_DISABLED_HREF` | — | Optional link for the TikTok disabled error. |
 | `TWITCH_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_TWITCH=false`. |
 | `TWITCH_DISABLED_HREF` | — | Optional link for the Twitch disabled error. |
+| `TWITTER_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_TWITTER=false`. |
+| `TWITTER_DISABLED_HREF` | — | Optional link for the X (Twitter) disabled error. |
 
 ### With Docker (local)
 

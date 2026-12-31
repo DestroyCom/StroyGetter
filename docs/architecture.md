@@ -9,19 +9,21 @@ app/
     youtube/page.tsx  # YouTube-specific landing
     legal/            # DMCA, privacy, ToS pages
     updates/page.tsx  # Changelog
-    youtube-to-mp3/, youtube-to-wav/, twitch/, library-ready/, app/  # Landing pages
+    youtube-to-mp3/, youtube-to-wav/, twitch/, twitter/, library-ready/, app/  # Landing pages
   api/
     download/video/            # YouTube MP4 (download + merge + cache)
     download/audio/            # YouTube MP3 / WAV (streamed)
     download/audio-library-ready/  # Tagged MP3 (cover, ID3, synced lyrics)
     download/tiktok-{video,audio,image}/  # TikTok (image = CDN stream-through proxy)
     download/twitch-{video,audio}/        # Twitch clips
+    download/twitter-{video,audio}/       # X (Twitter) videos and GIFs
     health/                    # Health check
 components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
-functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, getYoutubeUrl, resolveVideoUrl
+functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchTwitterInfos, getYoutubeUrl, resolveVideoUrl
 lib/
   serverUtils.ts      # initializeConf, selectYtDlpPath, sanitizeFilename, yt_validate
   video-download.ts   # Core download orchestration
+  twitter.ts, twitter-download.ts  # X (Twitter): URL parsing, formats, error codes, yt-dlp run
   route-utils.ts      # Shared route helpers (streaming, headers)
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection

@@ -62,10 +62,24 @@ async function isYoutubeBlockedResponse(res: Response): Promise<boolean> {
 type YoutubeFmt = "mp4" | "mp3" | "wav" | "library-ready";
 type TikTokFmt = "tiktok-watermark" | "tiktok-no-watermark" | "tiktok-audio";
 type TwitchFmt = "twitch-video" | "twitch-audio";
-type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt;
+type TwitterFmt = "twitter-video" | "twitter-audio";
+type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | TwitterFmt;
+
+/** Error codes returned by the server for X posts → translation keys. */
+const TWITTER_ERROR_KEYS = {
+  TWITTER_LOGIN_REQUIRED: "errorTwitterLoginRequired",
+  TWITTER_NO_VIDEO: "errorTwitterNoVideo",
+  TWITTER_UNAVAILABLE: "errorTwitterUnavailable",
+  TWITTER_UNSUPPORTED_URL: "errorTwitterUnsupportedUrl",
+  TWITTER_FETCH_FAILED: "errorFetch",
+} as const;
+
+type TwitterErrorCode = keyof typeof TWITTER_ERROR_KEYS;
+
+const isTwitterError = (code: string): code is TwitterErrorCode => code in TWITTER_ERROR_KEYS;
 
 interface Props {
-  source: "youtube" | "tiktok" | "twitch";
+  source: "youtube" | "tiktok" | "twitch" | "twitter";
 }
 
 export const VideoSelect = ({ source }: Props) => {
@@ -73,6 +87,7 @@ export const VideoSelect = ({ source }: Props) => {
   const searchParams = useSearchParams();
   const videoUrl = searchParams.get("videoUrl");
   const t = useTranslations("videoSelect");
+  const [hasAudio, setHasAudio] = useState(true);
 
   const YOUTUBE_TABS: { id: YoutubeFmt; label: string; sub: string; Icon: typeof Film }[] = [
     {
@@ -122,8 +137,29 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
+  const TWITTER_TABS: { id: TwitterFmt; label: string; sub: string; Icon: typeof Film }[] = [
+    {
+      id: "twitter-video",
+      label: t("formatTwitterVideo"),
+      sub: t("formatTwitterVideoSub"),
+      Icon: Film,
+    },
+    {
+      id: "twitter-audio",
+      label: t("formatTwitterAudio"),
+      sub: t("formatTwitterAudioSub"),
+      Icon: Music,
+    },
+  ];
+
   const FORMAT_TABS =
-    source === "tiktok" ? TIKTOK_TABS : source === "twitch" ? TWITCH_TABS : YOUTUBE_TABS;
+    source === "tiktok"
+      ? TIKTOK_TABS
+      : source === "twitch"
+        ? TWITCH_TABS
+        : source === "twitter"
+          ? TWITTER_TABS.filter((tab) => tab.id !== "twitter-audio" || hasAudio)
+          : YOUTUBE_TABS;
 
   const EDU_CARDS =
     source === "tiktok"
@@ -138,11 +174,17 @@ export const VideoSelect = ({ source }: Props) => {
             { title: t("eduCardTwitch2Title"), desc: t("eduCardTwitch2Desc") },
             { title: t("eduCardTwitch3Title"), desc: t("eduCardTwitch3Desc") },
           ]
-        : [
-            { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-            { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-            { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-          ];
+        : source === "twitter"
+          ? [
+              { title: t("eduCardTwitter1Title"), desc: t("eduCardTwitter1Desc") },
+              { title: t("eduCardTwitter2Title"), desc: t("eduCardTwitter2Desc") },
+              { title: t("eduCardTwitter3Title"), desc: t("eduCardTwitter3Desc") },
+            ]
+          : [
+              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+              { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+              { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+            ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
   const requestedFmt = YOUTUBE_TABS.find((tab) => tab.id === searchParams.get("format"))?.id;
@@ -151,7 +193,9 @@ export const VideoSelect = ({ source }: Props) => {
       ? "tiktok-no-watermark"
       : source === "twitch"
         ? "twitch-video"
-        : (requestedFmt ?? "library-ready");
+        : source === "twitter"
+          ? "twitter-video"
+          : (requestedFmt ?? "library-ready");
 
   const [videoData, setVideoData] = useState<VideoData["video_details"] | null>(null);
   const [formats, setFormats] = useState<VideoData["format"] | null>(null);
@@ -202,7 +246,9 @@ export const VideoSelect = ({ source }: Props) => {
                 ? t("errorTwitchVodDisabled")
                 : value.error === "YOUTUBE_BLOCKED"
                   ? t("errorYoutubeBlocked")
-                  : value.error;
+                  : isTwitterError(value.error)
+                    ? t(TWITTER_ERROR_KEYS[value.error as TwitterErrorCode])
+                    : value.error;
           track("error_displayed", { type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -210,10 +256,11 @@ export const VideoSelect = ({ source }: Props) => {
         }
         setVideoData(value.video_details);
         setFormats(value.format);
+        setHasAudio(value.hasAudio !== false);
         if (source === "youtube" && value.format?.[0]?.itag) {
           setSelectedItag(value.format[0].itag.toString());
         }
-        if (source === "twitch" && value.format?.[0]?.formatId) {
+        if ((source === "twitch" || source === "twitter") && value.format?.[0]?.formatId) {
           setSelectedItag(value.format[0].formatId);
         }
         setIsLoading(false);
@@ -262,7 +309,7 @@ export const VideoSelect = ({ source }: Props) => {
     const quality =
       fmt === "mp4"
         ? (formats?.find((f) => f.itag.toString() === selectedItag)?.qualityLabel ?? selectedItag)
-        : fmt === "twitch-video"
+        : fmt === "twitch-video" || fmt === "twitter-video"
           ? (formats?.find((f) => f.formatId === selectedItag)?.qualityLabel ?? selectedItag)
           : fmt;
 
@@ -294,6 +341,10 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitch-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
       else if (fmt === "twitch-audio")
         apiUrl = `/api/download/twitch-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
+      else if (fmt === "twitter-video")
+        apiUrl = `/api/download/twitter-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
+      else if (fmt === "twitter-audio")
+        apiUrl = `/api/download/twitter-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
       else apiUrl = `/api/download/tiktok-audio?url=${encoded}`;
 
       // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
@@ -477,8 +528,8 @@ export const VideoSelect = ({ source }: Props) => {
             </div>
           )}
 
-          {/* Twitch quality selector */}
-          {fmt === "twitch-video" && formats && formats.length > 0 && (
+          {/* Twitch / X quality selector */}
+          {(fmt === "twitch-video" || fmt === "twitter-video") && formats && formats.length > 0 && (
             <div>
               <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/50">
                 {t("videoQuality")}

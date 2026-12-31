@@ -1,6 +1,6 @@
 # StroyGetter (Next.js 16, pnpm)
 
-Next.js 16 video downloader (YouTube + TikTok). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
+Next.js 16 video downloader (YouTube, TikTok, Twitch, X). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
 
 ## Reference Docs
 
@@ -34,6 +34,8 @@ pnpm test:watch      # Watch mode
 **TikTok post type detection**: `lib/tiktok-detect.ts` → `detectTiktokType(url)`. Uses URL pattern matching for `/video/` or `/photo/` paths; HTTP HEAD redirect follow for short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
 
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
+
+**X (Twitter)**: `lib/twitter.ts`, videos and GIFs of public posts only, no account. Always run yt-dlp with `TWITTER_YTDLP_ARGS` / `TWITTER_YTDLP_OPT`: `--use-extractors twitter` stops yt-dlp from following links found in a post (SSRF). Never pass `COOKIES_PATH` cookies: visitors would see through the operator's X account.
 
 **Temp directory structure**: Dev uses `./temp/{source,cached}`, production uses `/temp/stroygetter/{source,cached}`. Created automatically on first request via `initializeConf()`.
 
