@@ -2,8 +2,8 @@ import { createDownloadGate, type DownloadGate, type QuotaConfig } from "@/lib/d
 import { intEnv } from "@/lib/env";
 import type { MediaSource } from "@/lib/media-ref";
 
-/** Instagram has its own route and lookups, and only shares the limits. */
-export type LimitedSource = MediaSource | "instagram";
+/** Instagram and SoundCloud have their own routes and only share the limits. */
+export type LimitedSource = MediaSource | "instagram" | "soundcloud";
 
 /**
  * Limits per source, same mechanism as YouTube. These sources do not flag the server as

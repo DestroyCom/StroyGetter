@@ -17,8 +17,7 @@ import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 import { postItemName } from "@/lib/post-filename";
-import type { VideoSource } from "@/lib/serverUtils";
-import type { InstagramPostData, TikTokPhotoData, VideoData } from "@/lib/types";
+import type { InstagramPostData, TikTokPhotoData, VideoData, VideoSource } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { PostSlider } from "./PostSlider";
@@ -97,6 +96,38 @@ class QuotaError extends Error {
   }
 }
 
+/** Error codes returned for SoundCloud tracks, with their message. */
+const SOUNDCLOUD_ERROR_KEYS = {
+  SOUNDCLOUD_NOT_TRACK: "errorSoundcloudNotTrack",
+  SOUNDCLOUD_PROTECTED: "errorSoundcloudProtected",
+  SOUNDCLOUD_NOT_FOUND: "errorSoundcloudNotFound",
+  SOUNDCLOUD_FAILED: "errorFetch",
+} as const;
+
+type SoundcloudCode = keyof typeof SOUNDCLOUD_ERROR_KEYS;
+
+const isSoundcloudCode = (code: unknown): code is SoundcloudCode =>
+  typeof code === "string" && Object.hasOwn(SOUNDCLOUD_ERROR_KEYS, code);
+
+const soundcloudErrorKey = (code: unknown) =>
+  isSoundcloudCode(code) ? SOUNDCLOUD_ERROR_KEYS[code] : undefined;
+
+class SoundcloudRefusedError extends Error {
+  constructor(readonly code: SoundcloudCode) {
+    super(code);
+  }
+}
+
+async function readSoundcloudCode(res: Response): Promise<SoundcloudCode | null> {
+  if (res.status !== 422) return null;
+  try {
+    const body = (await res.json()) as { error?: string };
+    return isSoundcloudCode(body.error) ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readQuotaReason(res: Response): Promise<QuotaReason | null> {
   if (res.status !== 429 && res.status !== 503) return null;
   try {
@@ -132,6 +163,7 @@ const SOURCE_NAMES: Record<Props["source"], string> = {
   tiktok: "TikTok",
   twitch: "Twitch",
   instagram: "Instagram",
+  soundcloud: "SoundCloud",
 };
 
 export const VideoSelect = ({ source }: Props) => {
@@ -203,6 +235,9 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
+  // SoundCloud is audio only: same outputs as YouTube, minus the video
+  const SOUNDCLOUD_TABS = YOUTUBE_TABS.filter((tab) => tab.id !== "mp4");
+
   const EDU_CARDS =
     source === "tiktok"
       ? [
@@ -222,14 +257,22 @@ export const VideoSelect = ({ source }: Props) => {
               { title: t("eduCardInstagram2Title"), desc: t("eduCardInstagram2Desc") },
               { title: t("eduCardInstagram3Title"), desc: t("eduCardInstagram3Desc") },
             ]
-          : [
-              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-              { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-              { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-            ];
+          : source === "soundcloud"
+            ? [
+                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
+                { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+              ]
+            : [
+                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+                { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+              ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
-  const requestedFmt = YOUTUBE_TABS.find((tab) => tab.id === searchParams.get("format"))?.id;
+  const requestedFmt = (source === "soundcloud" ? SOUNDCLOUD_TABS : YOUTUBE_TABS).find(
+    (tab) => tab.id === searchParams.get("format")
+  )?.id;
   const defaultFmt: Fmt =
     source === "tiktok"
       ? "tiktok-no-watermark"
@@ -263,7 +306,9 @@ export const VideoSelect = ({ source }: Props) => {
             INSTAGRAM_TABS.filter(
               (tab) => tab.id !== "instagram-audio" || instagramPost?.items[0].hasAudio
             )
-          : YOUTUBE_TABS;
+          : source === "soundcloud"
+            ? SOUNDCLOUD_TABS
+            : YOUTUBE_TABS;
 
   useEffect(() => {
     if (!videoUrl) router.push("/");
@@ -315,6 +360,7 @@ export const VideoSelect = ({ source }: Props) => {
         }
         if (value.error) {
           const instagramKey = instagramErrorKey(value.error);
+          const soundcloudKey = soundcloudErrorKey(value.error);
           const errorMessage = instagramKey
             ? t(instagramKey)
             : value.error === "AGE_RESTRICTED"
@@ -325,13 +371,15 @@ export const VideoSelect = ({ source }: Props) => {
                   ? t("errorSourceDisabled", { source: SOURCE_NAMES[source] })
                   : value.error === "YOUTUBE_BLOCKED"
                     ? t("errorYoutubeBlocked")
-                    : isMediaErrorCode(value.error)
-                      ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
-                          source: SOURCE_NAMES[source],
-                        })
-                      : value.error === "FETCH_FAILED"
-                        ? t("errorFetch")
-                        : value.error;
+                    : soundcloudKey
+                      ? t(soundcloudKey)
+                      : isMediaErrorCode(value.error)
+                        ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
+                            source: SOURCE_NAMES[source],
+                          })
+                        : value.error === "FETCH_FAILED"
+                          ? t("errorFetch")
+                          : value.error;
           track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -411,14 +459,15 @@ export const VideoSelect = ({ source }: Props) => {
     });
 
     if (fmt === "library-ready") {
-      track("library_ready_used", { video_id: videoId, title: videoData.title });
+      track("library_ready_used", { video_id: videoId, title: videoData.title, source });
     }
 
     try {
       const encoded = encodeURIComponent(videoUrl);
       let apiUrl: string;
 
-      if (fmt === "mp3") apiUrl = `/api/download/audio?url=${encoded}`;
+      if (source === "soundcloud") apiUrl = `/api/download/soundcloud?url=${encoded}&format=${fmt}`;
+      else if (fmt === "mp3") apiUrl = `/api/download/audio?url=${encoded}`;
       else if (fmt === "wav") apiUrl = `/api/download/audio?url=${encoded}&format=wav`;
       else if (fmt === "library-ready") apiUrl = `/api/download/audio-library-ready?url=${encoded}`;
       else if (fmt === "mp4") apiUrl = `/api/download/video?url=${encoded}&quality=${selectedItag}`;
@@ -448,6 +497,8 @@ export const VideoSelect = ({ source }: Props) => {
         if (res.status === 503 && (await isYoutubeBlockedResponse(res.clone()))) {
           throw new YoutubeBlockedError();
         }
+        const soundcloudCode = await readSoundcloudCode(res.clone());
+        if (soundcloudCode) throw new SoundcloudRefusedError(soundcloudCode);
         const mediaError = await readMediaErrorCode(res.clone());
         if (mediaError) throw new SourceError(mediaError);
         const quotaReason = await readQuotaReason(res.clone());
@@ -504,6 +555,9 @@ export const VideoSelect = ({ source }: Props) => {
         track("error_displayed", { source, type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
         setShowNativeCta(true);
+      } else if (e instanceof SoundcloudRefusedError) {
+        track("error_displayed", { source, type: "source_error", message: e.code });
+        setDownloadError(t(SOUNDCLOUD_ERROR_KEYS[e.code]));
       } else if (e instanceof SourceError) {
         track("error_displayed", { source, type: "source_error", message: e.code });
         setDownloadError(t(MEDIA_ERROR_KEYS[e.code], { source: SOURCE_NAMES[source] }));
@@ -703,15 +757,27 @@ export const VideoSelect = ({ source }: Props) => {
 
           {fmt === "twitch-video" && <TwitchCodecNote />}
 
-          {/* Library Ready callout — YouTube only */}
+          {/* Library Ready callout */}
           {fmt === "library-ready" && (
             <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-stroy-700 p-4 sm:grid sm:grid-cols-[56px_1fr_auto] sm:items-center sm:gap-4">
               <div className="hidden size-14 items-center justify-center rounded-lg border border-white/10 bg-stroy-900 text-2xl text-white/40 sm:flex">
                 ♪
               </div>
               <div>
-                <p className="mb-1 text-sm font-bold">{t("libraryReadyCalloutTitle")}</p>
-                <p className="text-xs leading-snug text-white/70">{t("libraryReadyCalloutDesc")}</p>
+                <p className="mb-1 text-sm font-bold">
+                  {t(
+                    source === "soundcloud"
+                      ? "soundcloudLibraryReadyTitle"
+                      : "libraryReadyCalloutTitle"
+                  )}
+                </p>
+                <p className="text-xs leading-snug text-white/70">
+                  {t(
+                    source === "soundcloud"
+                      ? "soundcloudLibraryReadyDesc"
+                      : "libraryReadyCalloutDesc"
+                  )}
+                </p>
               </div>
               <div className="flex flex-row gap-3 font-mono text-[10px] text-white/55 sm:flex-col sm:gap-1 sm:whitespace-nowrap">
                 <span className="before:mr-1 before:text-stroy-200 before:content-['✓']">

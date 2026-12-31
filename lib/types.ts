@@ -1,3 +1,5 @@
+export type VideoSource = "youtube" | "tiktok" | "twitch" | "instagram" | "soundcloud";
+
 export interface FormatData {
   itag: number;
   qualityLabel: string;

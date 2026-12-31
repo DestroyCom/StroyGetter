@@ -1,6 +1,6 @@
 # StroyGetter (Next.js 16, pnpm)
 
-Next.js 16 video downloader (YouTube, TikTok, Twitch, Instagram). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
+Next.js 16 video downloader (YouTube, TikTok, Twitch, Instagram, SoundCloud). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
 
 ## Reference Docs
 
@@ -12,6 +12,7 @@ Next.js 16 video downloader (YouTube, TikTok, Twitch, Instagram). Downloads stre
 | [Deployment](docs/deployment.md)          | Release pipeline, Docker, CI           |
 | [Instagram](docs/instagram.md)             | Posts supportés, blocage Instagram, tests |
 | [YouTube unblock](docs/youtube-unblock.md) | Bot wall YouTube, proxy, WARP, PO token |
+| [Test environments](docs/test-env.md)     | Tester une PR à la main, rapport de test |
 
 ## Commands
 
@@ -26,6 +27,7 @@ pnpm db:deploy       # Run Prisma migrations + generate client
 pnpm test            # Run all tests (vitest)
 pnpm test:unit       # Unit tests only (lib/)
 pnpm test:watch      # Watch mode
+pnpm test:env up 285 # Isolated Docker environment for a PR (/test-env skill)
 ```
 
 ## Key Patterns
@@ -33,6 +35,8 @@ pnpm test:watch      # Watch mode
 **Three binaries**: `youtubei.js` (via `lib/innertube.ts`) is used for YouTube metadata + format list. `youtube-dl-exec` (yt-dlp binary, `selectYtDlpPath()`) handles YouTube/TikTok video downloads. `gallery-dl` (`lib/gallery-dl-binary.ts`) handles TikTok photo slideshows. Versions pinned in `.ytdlp-version` and `.gallery-dl-version`.
 
 **TikTok post type detection**: `lib/media-ref.ts` → `resolveTiktokRef(url)`. Reads `/video/` or `/photo/` from the URL; follows the redirects of short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
+
+**SoundCloud**: single tracks only (no playlists), one route `/api/download/soundcloud?format=mp3|wav|library-ready`. Tags come from SoundCloud itself; lookups only add the album (exact match) and lyrics. "Preview" formats (30 s extracts of Go+ tracks) are refused, never served.
 
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
 

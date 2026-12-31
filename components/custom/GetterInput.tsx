@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useDownloadState } from "@/components/custom/FetchPageShell";
-import { resolveVideoUrl } from "@/functions/resolveVideoUrl";
+import { type ResolveErrorCode, resolveVideoUrl } from "@/functions/resolveVideoUrl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
 
@@ -16,13 +16,17 @@ type DisabledMessages = {
   tiktok?: DisabledMessage;
   twitch?: DisabledMessage;
   instagram?: DisabledMessage;
+  soundcloud?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
-  v.includes("youtube.com") ||
-  v.includes("youtu.be") ||
-  v.includes("tiktok.com") ||
-  v.includes("instagram.com");
+  ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "soundcloud.com"].some((host) =>
+    v.includes(host)
+  );
+
+/** Dark box: red text straight on the blue page background is unreadable. */
+const ERROR_BOX =
+  "mb-4 rounded-xl border border-red-400/50 bg-stroy-950 px-4 py-3 text-center text-sm font-semibold text-red-200";
 
 export const GetterInput = ({
   disabledMessages,
@@ -45,6 +49,7 @@ export const GetterInput = ({
     "/tiktok",
     "/twitch",
     "/instagram",
+    "/soundcloud",
     "/",
   ].includes(pathname)
     ? pathname
@@ -67,18 +72,28 @@ export const GetterInput = ({
     if (videoUrl) setUrl(videoUrl);
   }, [videoUrl]);
 
-  const resolveDisabledError = (msg: string): DisabledMessage => {
-    if (msg === "TWITCH_VOD_DISABLED") return { text: t("errorTwitchVodDisabled") };
-    if (msg === "YOUTUBE_DISABLED" && disabledMessages?.youtube) return disabledMessages.youtube;
-    if (msg === "TIKTOK_DISABLED" && disabledMessages?.tiktok) return disabledMessages.tiktok;
-    if (msg === "TWITCH_DISABLED" && disabledMessages?.twitch) return disabledMessages.twitch;
-    if (msg === "INSTAGRAM_DISABLED" && disabledMessages?.instagram)
-      return disabledMessages.instagram;
-    if (
-      ["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED", "INSTAGRAM_DISABLED"].includes(msg)
-    )
-      return { text: t("errorPlatformDisabled") };
-    return { text: t("errorNotFound") };
+  const messageFor = (code?: ResolveErrorCode): DisabledMessage => {
+    const disabled = { text: t("errorPlatformDisabled") };
+    switch (code) {
+      case "EMPTY_QUERY":
+        return { text: t("errorEmpty") };
+      case "TWITCH_VOD_DISABLED":
+        return { text: t("errorTwitchVodDisabled") };
+      case "SOUNDCLOUD_NOT_TRACK":
+        return { text: t("errorSoundcloudNotTrack") };
+      case "YOUTUBE_DISABLED":
+        return disabledMessages?.youtube ?? disabled;
+      case "TIKTOK_DISABLED":
+        return disabledMessages?.tiktok ?? disabled;
+      case "TWITCH_DISABLED":
+        return disabledMessages?.twitch ?? disabled;
+      case "INSTAGRAM_DISABLED":
+        return disabledMessages?.instagram ?? disabled;
+      case "SOUNDCLOUD_DISABLED":
+        return disabledMessages?.soundcloud ?? disabled;
+      default:
+        return { text: t("errorNotFound") };
+    }
   };
 
   const submitUrl = async (value: string, source: "typed" | "pasted" = "typed") => {
@@ -95,18 +110,22 @@ export const GetterInput = ({
       source,
       ...(landingPage && { landing_page: landingPage }),
     });
+    const fail = (errorType: string, code?: ResolveErrorCode) => {
+      track("search_error", { query: value, error_type: errorType });
+      setError(messageFor(code));
+      setIsLoading(false);
+    };
     try {
-      const resolvedUrl = await resolveVideoUrl(value);
+      const result = await resolveVideoUrl(value);
+      if ("error" in result) {
+        fail(result.error, result.error);
+        return;
+      }
       router.push(
-        `/fetch?videoUrl=${resolvedUrl}${defaultFormat ? `&format=${defaultFormat}` : ""}`
+        `/fetch?videoUrl=${result.url}${defaultFormat ? `&format=${defaultFormat}` : ""}`
       );
     } catch (err) {
-      track("search_error", {
-        query: value,
-        error_type: err instanceof Error ? err.message : "unknown",
-      });
-      setError(resolveDisabledError(err instanceof Error ? err.message : ""));
-      setIsLoading(false);
+      fail(err instanceof Error ? err.message : "unknown");
     }
   };
 
@@ -166,18 +185,22 @@ export const GetterInput = ({
         </button>
       </label>
 
-      {pasteError && <p className="mb-2 text-center text-xs text-red-400">{pasteError}</p>}
-      {error &&
-        (error.href ? (
-          <a
-            href={error.href}
-            className="mb-2 block text-center text-xs font-semibold text-red-400 underline underline-offset-2 hover:text-red-300"
-          >
-            {error.text}
-          </a>
-        ) : (
-          <p className="mb-2 text-center text-xs text-red-400">{error.text}</p>
-        ))}
+      {pasteError && (
+        <p role="alert" className={ERROR_BOX}>
+          {pasteError}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className={ERROR_BOX}>
+          {error.href ? (
+            <a href={error.href} className="underline underline-offset-2 hover:text-white">
+              {error.text}
+            </a>
+          ) : (
+            error.text
+          )}
+        </p>
+      )}
 
       <button
         type="submit"

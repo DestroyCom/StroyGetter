@@ -4,10 +4,17 @@ const fetchers = vi.hoisted(() => ({
   youtube: vi.fn(),
   tiktok: vi.fn(),
   twitch: vi.fn(),
+  soundcloud: vi.fn(),
 }));
 
 vi.mock("@/lib/site-config", () => ({
-  siteConfig: { enableYoutube: false, enableTiktok: false, enableTwitch: true },
+  siteConfig: {
+    enableYoutube: false,
+    enableTiktok: false,
+    enableTwitch: true,
+    enableSoundcloud: false,
+    enableInstagram: false,
+  },
 }));
 vi.mock("@/lib/youtube-video-info", () => ({
   getVideoSummary: fetchers.youtube,
@@ -15,6 +22,7 @@ vi.mock("@/lib/youtube-video-info", () => ({
 }));
 vi.mock("@/functions/fetchTiktokInfos", () => ({ getTikTokInfos: fetchers.tiktok }));
 vi.mock("@/functions/fetchTwitchInfos", () => ({ getTwitchInfos: fetchers.twitch }));
+vi.mock("@/functions/fetchSoundcloudInfos", () => ({ getSoundcloudInfos: fetchers.soundcloud }));
 
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 
@@ -24,6 +32,7 @@ describe("getVideoInfos with sources turned off", () => {
   it.each([
     ["youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
     ["tiktok", "https://www.tiktok.com/@user/video/123"],
+    ["soundcloud", "https://soundcloud.com/a/b"],
   ] as const)("refuses %s without contacting it", async (source, url) => {
     expect(await getVideoInfos(url)).toEqual({ error: "SOURCE_DISABLED" });
     expect(fetchers[source]).not.toHaveBeenCalled();

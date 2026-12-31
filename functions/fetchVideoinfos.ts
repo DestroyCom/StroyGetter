@@ -8,6 +8,7 @@ import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
 import { getInstagramInfos } from "./fetchInstagramInfos";
+import { getSoundcloudInfos } from "./fetchSoundcloudInfos";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
 
@@ -18,6 +19,7 @@ const SOURCE_ENABLED: Record<string, boolean> = {
   tiktok: siteConfig.enableTiktok,
   twitch: siteConfig.enableTwitch,
   instagram: siteConfig.enableInstagram,
+  soundcloud: siteConfig.enableSoundcloud,
 };
 
 export const getVideoInfos = async (url: string) => {
@@ -39,6 +41,10 @@ export const getVideoInfos = async (url: string) => {
 
   if (source === "instagram") {
     return getInstagramInfos(url);
+  }
+
+  if (source === "soundcloud") {
+    return getSoundcloudInfos(url);
   }
 
   if (source !== "youtube") {

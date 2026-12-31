@@ -182,9 +182,10 @@ export async function downloadInstagramVideo(opts: {
     await fs.promises.rm(infoPath, { force: true });
   }
 
-  const outPath = path.join(opts.workDir, `${opts.name}.${opts.format}`);
+  const outPath = path.join(/*turbopackIgnore: true*/ opts.workDir, `${opts.name}.${opts.format}`);
   // --max-filesize skips the download with exit code 0
-  if (!fs.existsSync(outPath)) throw new Error("yt-dlp finished without the expected file");
+  if (!fs.existsSync(/*turbopackIgnore: true*/ outPath))
+    throw new Error("yt-dlp finished without the expected file");
   return outPath;
 }
 

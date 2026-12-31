@@ -31,7 +31,7 @@ RATE_LIMIT_WINDOW_S=60                # Window of the per-IP API rate limit, in 
 
 ### Sources on / off
 
-Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE`, `TWITCH` or `INSTAGRAM`.
+Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE`, `TWITCH`, `INSTAGRAM` or `SOUNDCLOUD`.
 
 ```env
 ENABLE_TIKTOK=true                    # "false" turns the source off.
@@ -61,9 +61,9 @@ YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refus
 - Counters live in memory: a container restart resets them.
 - Start low and raise slowly: YouTube does not publish its thresholds.
 
-### TikTok, Twitch and Instagram limits
+### TikTok, Twitch, Instagram and SoundCloud limits
 
-Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_` or `INSTAGRAM_` (which has no `INFO_TTL_HOURS`). Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
+Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_`, `INSTAGRAM_` or `SOUNDCLOUD_` (the last two have no `_INFO_TTL_HOURS`). Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
 
 ```env
 TIKTOK_QUOTA_ENABLED=true             # Default on. "false" turns quotas, queue and spacing all off, whatever the values below.
@@ -77,6 +77,7 @@ TIKTOK_INFO_TTL_HOURS=24              # How long post info is reused from SQLite
 ```
 
 - Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached (that conversion still takes a download slot).
+- SoundCloud files are not cached yet: every SoundCloud download counts.
 - Refusals use the same statuses as YouTube, with `{ error: "DOWNLOAD_QUOTA", reason, retryAfterSec }`.
 - Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404), `MEDIA_MISSING_OR_BLOCKED` (404, TikTok gives the same answer for a deleted post and a blocked IP) or `SOURCE_BLOCKED` (503).
 

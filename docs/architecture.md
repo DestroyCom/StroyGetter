@@ -9,7 +9,7 @@ app/
     youtube/page.tsx  # YouTube-specific landing
     legal/            # DMCA, privacy, ToS pages
     updates/page.tsx  # Changelog
-    youtube-to-mp3/, youtube-to-wav/, twitch/, instagram/, library-ready/, app/  # Landing pages
+    youtube-to-mp3/, youtube-to-wav/, twitch/, soundcloud/, instagram/, library-ready/, app/  # Landing pages
   api/
     download/video/            # YouTube MP4 (download + merge + cache)
     download/audio/            # YouTube MP3 / WAV (streamed)
@@ -18,9 +18,10 @@ app/
     download/twitch-{video,audio}/        # Twitch clips
     download/instagram/                   # Instagram MP4 / MP3 (cached)
     download/instagram-image/             # Instagram images (signed CDN stream-through proxy)
+    download/soundcloud/       # SoundCloud tracks: ?format=mp3|wav|library-ready
     health/                    # Health check
 components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
-functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchInstagramInfos, getYoutubeUrl, resolveVideoUrl
+functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchSoundcloudInfos, fetchInstagramInfos, getYoutubeUrl, resolveVideoUrl
 lib/
   serverUtils.ts      # initializeConf, selectYtDlpPath, sanitizeFilename, yt_validate
   video-download.ts   # YouTube download + merge
@@ -36,6 +37,7 @@ lib/
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection
   ytdlp-cookies.ts    # Cookie file injection
+  soundcloud-{url,info,download}.ts  # SoundCloud: URL parsing, track info, download + conversion
   server-conf.ts      # Runtime config (env var parsing)
   metadata/, lyrics/  # Library Ready: YouTube Music metadata, LRClib / lyrics.ovh lyrics
   types.ts
