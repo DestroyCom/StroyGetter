@@ -5,6 +5,7 @@ import path from "node:path";
 import { create as createYoutubeDl } from "youtube-dl-exec";
 import { logger } from "@/lib/logger";
 import { normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
+import { canonicalTwitterUrl } from "@/lib/twitter";
 import type { VideoSource } from "@/lib/types";
 import { initializeCleanup } from "@/scripts/cleanup";
 
@@ -185,6 +186,7 @@ export function detectSource(url: string): VideoSource | null {
   if (twitch_validate(url)) return "twitch";
   if (instagram_validate(url)) return "instagram";
   if (normalizeSoundcloudTrackUrl(url)) return "soundcloud";
+  if (canonicalTwitterUrl(url)) return "twitter";
   return null;
 }
 

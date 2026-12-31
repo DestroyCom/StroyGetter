@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveTiktokRef, resolveTwitchRef } from "@/lib/media-ref";
+import { resolveTiktokRef, resolveTwitchRef, resolveTwitterRef } from "@/lib/media-ref";
 import { tiktokFilename } from "@/lib/tiktok-filename";
 
 const mockFetch = vi.fn();
@@ -96,5 +96,24 @@ describe("tiktokFilename", () => {
     expect(tiktokFilename(ref, "Hello world 🔥")).toBe("@user-Hello_world-12");
     expect(tiktokFilename(ref, "美食")).toBe("@user-12");
     expect(tiktokFilename({ ...ref, id: "short_x", handle: null }, null)).toBe("TikTok");
+  });
+});
+
+describe("resolveTwitterRef", () => {
+  it("gives one key per post, whatever the link", () => {
+    for (const url of ["https://twitter.com/user/status/12?s=20", "https://x.com/i/status/12"]) {
+      expect(resolveTwitterRef(url)).toMatchObject({ key: "https://x.com/i/status/12", id: "12" });
+    }
+  });
+
+  it("keeps the videos of one post apart", () => {
+    expect(resolveTwitterRef("https://x.com/user/status/12/video/2")).toMatchObject({
+      key: "https://x.com/i/status/12/video/2",
+      id: "12_2",
+    });
+  });
+
+  it("rejects other X links", () => {
+    expect(resolveTwitterRef("https://x.com/user")).toBeNull();
   });
 });

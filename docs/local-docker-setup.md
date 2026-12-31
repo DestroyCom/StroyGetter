@@ -123,6 +123,7 @@ The app is available at **[http://localhost:3002](http://localhost:3002)**.
 | `ENABLE_TIKTOK`    | `true`                                     | Set to `false` to disable TikTok search and downloads             |
 | `ENABLE_TWITCH`    | `true`                                     | Set to `false` to disable Twitch search and downloads             |
 | `ENABLE_SOUNDCLOUD` | `true`                                    | Set to `false` to disable SoundCloud search and downloads         |
+| `ENABLE_TWITTER`   | `true`                                     | Set to `false` to disable X (Twitter) downloads                   |
 
 Add any variable you want to customize to the `environment:` section of your `docker-compose.yml`.
 

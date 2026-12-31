@@ -35,7 +35,7 @@ Live at [stroygetter.fr](https://stroygetter.fr).
 app/
   page.tsx                      # Home — URL input
   fetch/page.tsx                # Quality picker after URL submitted
-  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch, Instagram, SoundCloud)
+  api/download/*/route.ts       # GET: download, merge, stream, cache (YouTube, TikTok, Twitch, Instagram, SoundCloud, X)
 components/custom/              # GetterInput, VideoSelect, VideoLoading
 functions/                      # Server actions (fetchVideoinfos, getYoutubeUrl)
 lib/
@@ -98,6 +98,9 @@ pnpm dev                      # starts on http://localhost:3000
 | `ENABLE_SOUNDCLOUD` | `true` | Set to `false` to disable SoundCloud downloads. |
 | `SOUNDCLOUD_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_SOUNDCLOUD=false`. |
 | `SOUNDCLOUD_DISABLED_HREF` | — | Optional link for the SoundCloud disabled error. |
+| `ENABLE_TWITTER` | `true` | Set to `false` to disable X (Twitter) downloads. |
+| `TWITTER_DISABLED_MESSAGE` | — | Custom error shown when `ENABLE_TWITTER=false`. |
+| `TWITTER_DISABLED_HREF` | — | Optional link for the X (Twitter) disabled error. |
 
 ### With Docker (local)
 

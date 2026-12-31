@@ -1,9 +1,10 @@
 import { MediaError } from "@/lib/media-errors";
 import { tiktok_validate, twitch_validate } from "@/lib/serverUtils";
+import { canonicalTwitterUrl } from "@/lib/twitter";
 import { TtlCache } from "@/lib/youtube-info-cache";
 
 /** Sources that go through the shared pipeline (YouTube has its own). */
-export type MediaSource = "tiktok" | "twitch";
+export type MediaSource = "tiktok" | "twitch" | "twitter";
 
 /**
  * One post, whatever link the user pasted. The same TikTok or clip is shared under many
@@ -103,4 +104,13 @@ export function resolveTwitchRef(url: string): MediaRef | null {
   if (!slug || !/^[\w-]{1,150}$/.test(slug)) return null;
   const clipUrl = `https://clips.twitch.tv/${slug}`;
   return { source: "twitch", id: slug, key: clipUrl, url: clipUrl, kind: "video", handle: null };
+}
+
+/** Null when `url` is not a post on X (Twitter). */
+export function resolveTwitterRef(url: string): MediaRef | null {
+  const postUrl = canonicalTwitterUrl(url);
+  if (!postUrl) return null;
+  // ".../status/<id>" or ".../status/<id>/video/<n>": each video of a post is its own entry
+  const id = postUrl.split("/status/")[1].replace("/video/", "_");
+  return { source: "twitter", id, key: postUrl, url: postUrl, kind: "video", handle: null };
 }

@@ -3,12 +3,18 @@ import { classifyMediaError, MediaError } from "@/lib/media-errors";
 import type { MediaRef, MediaSource } from "@/lib/media-ref";
 import { getLog } from "@/lib/request-context";
 import { selectYtDlpPath } from "@/lib/serverUtils";
+import {
+  buildTwitterFormats,
+  isTwitterGif,
+  TWITTER_YTDLP_OPT,
+  type TwitterYtDlpFormat,
+} from "@/lib/twitter";
 import { type FormatData, TWITCH_ITAG } from "@/lib/types";
 import { TtlCache } from "@/lib/youtube-info-cache";
 import { getCookiesOpt } from "@/lib/ytdlp-cookies";
 
 /**
- * TikTok / Twitch metadata, cached like YouTube's (lib/youtube-video-info.ts): in memory
+ * TikTok / Twitch / X metadata, cached like YouTube's (lib/youtube-video-info.ts): in memory
  * for 10 min, then in `Video.infoJson` for `<SOURCE>_INFO_TTL_HOURS`. A known post costs
  * no request to the source. Stream URLs expire, so they are not stored.
  */
@@ -18,16 +24,13 @@ export type MediaInfo = {
   /** seconds */
   duration: number;
   thumbnail: string;
-  /** Twitch only: TikTok formats are a fixed list. */
+  /** Twitch and X: TikTok formats are a fixed list. */
   formats: FormatData[];
+  /** X only: false for GIFs, which are silent videos. */
+  hasAudio?: boolean;
 };
 
-type YtDlpFormat = {
-  format_id: string;
-  height?: number;
-  fps?: number;
-  vcodec?: string;
-};
+type YtDlpFormat = TwitterYtDlpFormat & { fps?: number };
 
 type YtDlpDump = {
   title?: string;
@@ -35,6 +38,8 @@ type YtDlpDump = {
   duration?: number;
   thumbnail?: string;
   formats?: YtDlpFormat[];
+  webpage_url?: string;
+  playlist_index?: number | null;
 };
 
 const EXTRACT_TIMEOUT_MS = 60_000;
@@ -45,6 +50,7 @@ const INFO_VERSION = 1;
 const KEY_DOMAIN: Record<MediaSource, string> = {
   tiktok: "tiktok.com/",
   twitch: "twitch.tv/",
+  twitter: "https://x.com/",
 };
 
 export function getMediaInfoTtlMs(source: MediaSource): number {
@@ -75,13 +81,29 @@ export function extractTwitchFormats(formats: YtDlpFormat[] = []): FormatData[] 
     });
 }
 
+const FORMAT_LISTS: Record<MediaSource, (formats: YtDlpFormat[]) => FormatData[]> = {
+  tiktok: () => [],
+  twitch: extractTwitchFormats,
+  twitter: buildTwitterFormats,
+};
+
+/** yt-dlp numbers the videos of an X post that holds several ("My post #2"). */
+function titleOf(source: MediaSource, dump: YtDlpDump): string {
+  const title = dump.title ?? "Unknown title";
+  const isNumbered =
+    source === "twitter" &&
+    (dump.playlist_index != null || /\/video\/\d+$/.test(dump.webpage_url ?? ""));
+  return isNumbered ? title.replace(/ #\d+$/, "") : title;
+}
+
 export function buildMediaInfo(source: MediaSource, dump: YtDlpDump): MediaInfo {
   return {
-    title: dump.title ?? "Unknown title",
+    title: titleOf(source, dump),
     author: dump.uploader ?? "",
-    duration: dump.duration ?? 0,
+    duration: Math.round(dump.duration ?? 0),
     thumbnail: dump.thumbnail ?? "",
-    formats: source === "twitch" ? extractTwitchFormats(dump.formats) : [],
+    formats: FORMAT_LISTS[source](dump.formats ?? []),
+    ...(source === "twitter" && { hasAudio: !isTwitterGif(dump.formats ?? []) }),
   };
 }
 
@@ -138,12 +160,18 @@ async function extract(ref: MediaRef): Promise<MediaInfo> {
   try {
     const dump = await selectYtDlpPath()(
       ref.url,
-      { dumpJson: true, noCheckCertificates: true, noPlaylist: true, ...getCookiesOpt() },
+      {
+        dumpJson: true,
+        noCheckCertificates: true,
+        noPlaylist: true,
+        // No cookies on X, see TWITTER_YTDLP_OPT
+        ...(ref.source === "twitter" ? TWITTER_YTDLP_OPT : getCookiesOpt()),
+      },
       { timeout: EXTRACT_TIMEOUT_MS, killSignal: "SIGKILL" }
     );
     const info = buildMediaInfo(ref.source, dump as YtDlpDump);
     // Thrown rather than returned, so an empty list is never cached
-    if (ref.source === "twitch" && !info.formats.length) throw new Error("No video formats found");
+    if (ref.source !== "tiktok" && !info.formats.length) throw new Error("No video formats found");
     return info;
   } catch (err) {
     const stderr = (err as { stderr?: unknown }).stderr;

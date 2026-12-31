@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyMediaError, MediaError, mediaErrorResponse } from "@/lib/media-errors";
 
-// Messages raised by yt-dlp's TikTok and Twitch extractors
+// Messages raised by yt-dlp's TikTok, Twitch and X extractors
 describe("classifyMediaError", () => {
   it.each([
     [
@@ -23,6 +23,15 @@ describe("classifyMediaError", () => {
     ],
     ["ERROR: [TikTok] 1: Video not available, status code 10204", "MEDIA_UNAVAILABLE"],
     ["ERROR: [twitch:clips] Slug: This clip is no longer available", "MEDIA_UNAVAILABLE"],
+    ["ERROR: [twitter] 1: NSFW tweet requires authentication. Use --cookies", "MEDIA_PRIVATE"],
+    ["ERROR: [twitter] 1: You are not authorized to view this protected tweet", "MEDIA_PRIVATE"],
+    ["ERROR: [twitter] 1: Twitter API says: Age-restricted adult content", "MEDIA_PRIVATE"],
+    ["ERROR: [twitter] 1: Twitter API says: This Post is unavailable", "MEDIA_UNAVAILABLE"],
+    ["ERROR: [twitter] 1: Requested tweet is unavailable", "MEDIA_UNAVAILABLE"],
+    ["ERROR: [twitter] 1: Video #4 is unavailable", "MEDIA_UNAVAILABLE"],
+    ["ERROR: [twitter] 1: No video could be found in this tweet", "MEDIA_NO_VIDEO"],
+    ["ERROR: [twitter] 1: Media #2 is not a video", "MEDIA_NO_VIDEO"],
+    ["ERROR: No suitable extractor found for URL https://example.com", "MEDIA_NO_VIDEO"],
   ])("%s → %s", (text, code) => {
     expect(classifyMediaError(text)).toBe(code);
   });

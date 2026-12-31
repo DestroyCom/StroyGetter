@@ -46,6 +46,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...localeEntries("/instagram", new Date("2026-12-31"), "monthly", 0.9),
     ...localeEntries("/twitch", new Date(), "monthly", 0.9),
     ...localeEntries("/soundcloud", new Date("2026-12-31"), "monthly", 0.9),
+    ...localeEntries("/twitter", new Date("2026-12-31"), "monthly", 0.9),
     ...localeEntries("/library-ready", new Date("2026-05-20"), "monthly", 0.9),
     ...englishEntry("/how-to-use-library-ready", new Date("2026-05-20"), "monthly", 0.7),
     ...englishEntry("/how-to-download-youtube-videos", new Date("2026-05-11"), "monthly", 0.8),

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getLog } from "@/lib/request-context";
 import { TEMP_DIR } from "@/lib/route-utils";
 import { ProcessError, runProcess } from "@/lib/run-process";
+import { TWITTER_YTDLP_ARGS } from "@/lib/twitter";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
 import { getCookiesArgs } from "@/lib/ytdlp-cookies";
 
@@ -25,7 +26,10 @@ export type MediaRequest = {
   title: string;
   /** Hashed IP of the caller: the one charged if this request starts the download. */
   ipHash: string;
-} & ({ output: "video"; quality: string } | { output: "audio"; ffmpegPath: string });
+} & (
+  | { output: "video"; quality: string; ffmpegPath?: string }
+  | { output: "audio"; ffmpegPath: string }
+);
 
 export type MediaResult =
   { kind: "file"; path: string; cacheHit: boolean } | ({ kind: "quota" } & QuotaDenied);
@@ -113,11 +117,11 @@ async function downloadWithinLimits(
   try {
     await gate.withSlot(async () => {
       if (req.output === "video") {
-        await runYtDlp(req.ref.url, req.format, workPath);
+        await runYtDlp(req, workPath);
         return;
       }
       const sourcePath = path.join(TEMP_DIR, "source", `${workBase}_src.mp4`);
-      await runYtDlp(req.ref.url, req.format, sourcePath);
+      await runYtDlp(req, sourcePath);
       await extractMp3(req.ffmpegPath, sourcePath, workPath);
     });
     return null;
@@ -131,7 +135,19 @@ async function downloadWithinLimits(
   }
 }
 
-async function runYtDlp(url: string, format: string, outPath: string): Promise<void> {
+/** yt-dlp options that only apply to one source. */
+function getSourceArgs(req: MediaRequest): string[] {
+  if (req.ref.source !== "twitter") return getCookiesArgs();
+  return [
+    ...TWITTER_YTDLP_ARGS,
+    // Some resolutions come as separate video and audio streams
+    "--merge-output-format",
+    "mp4",
+    ...(req.ffmpegPath ? ["--ffmpeg-location", req.ffmpegPath] : []),
+  ];
+}
+
+async function runYtDlp(req: MediaRequest, outPath: string): Promise<void> {
   try {
     await runProcess(
       getYtDlpBinaryPath(),
@@ -141,12 +157,12 @@ async function runYtDlp(url: string, format: string, outPath: string): Promise<v
         "--no-progress",
         "--max-filesize",
         MAX_FILESIZE,
-        ...getCookiesArgs(),
+        ...getSourceArgs(req),
         "-f",
-        format,
+        req.format,
         "-o",
         outPath,
-        url,
+        req.ref.url,
       ],
       { label: "yt-dlp", timeoutMs: DOWNLOAD_TIMEOUT_MS }
     );
