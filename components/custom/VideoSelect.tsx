@@ -263,7 +263,8 @@ export const VideoSelect = ({ source }: Props) => {
           setVideoData({
             ...value.video_details,
             description: "",
-            duration: String(Math.round(value.items[0].duration)),
+            // Instagram often leaves it out: an empty string hides the badge
+            duration: value.items[0].duration ? String(Math.round(value.items[0].duration)) : "",
           });
           setIsLoading(false);
           track("video_loaded", {

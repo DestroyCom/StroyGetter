@@ -39,7 +39,7 @@ export interface InstagramItem {
   /** Full-size image, through our signed proxy. For videos: the cover. */
   imageUrl: string;
   previewUrl: string;
-  /** Seconds, 0 for photos. */
+  /** Seconds, 0 for photos and when Instagram does not give it. */
   duration: number;
   hasAudio: boolean;
 }

@@ -23,7 +23,6 @@ describe("Instagram fetch integration — real network required", () => {
       expect(result.video_details.author).toBeTruthy();
       expect(result.items).toHaveLength(1);
       expect(result.items[0].kind).toBe("video");
-      expect(result.items[0].duration).toBeGreaterThan(0);
       expect(result.items[0].previewUrl).toContain("/api/download/instagram-image");
     },
     60_000
