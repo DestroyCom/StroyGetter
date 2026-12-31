@@ -302,7 +302,7 @@ describe("review fixes", () => {
       ran = true;
     }, controller.signal);
     controller.abort();
-    await expect(queued).rejects.toMatchObject({ name: "YoutubeBusyError", cancelled: true });
+    await expect(queued).rejects.toMatchObject({ name: "DownloadBusyError", cancelled: true });
     release();
     await running;
     // The slot is free again for others

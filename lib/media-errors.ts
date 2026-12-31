@@ -1,0 +1,47 @@
+/**
+ * Failures the user can understand, read from yt-dlp / gallery-dl output. The codes go to
+ * the client, which translates them. Raw output never does: it holds the full command line.
+ */
+export type MediaErrorCode = "MEDIA_PRIVATE" | "MEDIA_UNAVAILABLE" | "SOURCE_BLOCKED";
+
+const PATTERNS: Array<[RegExp, MediaErrorCode]> = [
+  [/IP address is blocked|HTTP Error 429|Too Many Requests/i, "SOURCE_BLOCKED"],
+  [
+    /do not have permission to view|requiring login|Log in(to| for) |only available for registered users/i,
+    "MEDIA_PRIVATE",
+  ],
+  // "status code 0" means the page could not be read, not that the post is gone
+  [
+    /no longer available|Video not available, status code (?!0\b)\d+|HTTP Error 404/i,
+    "MEDIA_UNAVAILABLE",
+  ],
+];
+
+/** Only ERROR lines count: a run can warn about a login and still succeed. */
+export function classifyMediaError(output: string): MediaErrorCode | null {
+  const errors = output
+    .split("\n")
+    .filter((line) => /error/i.test(line))
+    .join("\n");
+  return PATTERNS.find(([pattern]) => pattern.test(errors))?.[1] ?? null;
+}
+
+const STATUS: Record<MediaErrorCode, number> = {
+  MEDIA_PRIVATE: 403,
+  MEDIA_UNAVAILABLE: 404,
+  SOURCE_BLOCKED: 503,
+};
+
+export class MediaError extends Error {
+  constructor(readonly code: MediaErrorCode) {
+    super(code);
+    this.name = "MediaError";
+  }
+}
+
+export function mediaErrorResponse(err: MediaError): Response {
+  return Response.json(
+    { error: err.code },
+    { status: STATUS[err.code], headers: { "Cache-Control": "no-store" } }
+  );
+}
