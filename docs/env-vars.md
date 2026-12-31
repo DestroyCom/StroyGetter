@@ -65,6 +65,6 @@ TIKTOK_QUOTA_PER_IP_PER_DAY=0         # Max downloads per client IP per sliding 
 TIKTOK_INFO_TTL_HOURS=24              # How long post info is reused from SQLite (0 = memory cache only). TikTok info is also dropped when its signed thumbnail URL expires.
 ```
 
-- Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached.
+- Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached (that conversion still takes a download slot).
 - Refusals use the same statuses as YouTube, with `{ error: "DOWNLOAD_QUOTA", reason, retryAfterSec }`.
 - Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404) or `SOURCE_BLOCKED` (503).

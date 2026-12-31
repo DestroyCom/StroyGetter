@@ -205,7 +205,7 @@
     "retryButton": "Retry · {format}",
     "converting": "Converting… please wait and do not close the tab.",
     "saving": "Saving to your device…",
-    "disclaimer": "Streamed directly to your device. Nothing stored on our servers. Only download content you own or have the rights to.",
+    "disclaimer": "Streamed directly to your device. Files may be cached on our servers for a short time, then deleted automatically. Only download content you own or have the rights to.",
     "errorDownload": "An error occurred while downloading. Please try again.",
     "errorQuotaPersonal": "You have reached your daily {source} download limit. It keeps the service from being blocked by {source}.",
     "errorQuotaGlobal": "The site has reached its hourly {source} download limit, to avoid being blocked by {source}. Try again later.",

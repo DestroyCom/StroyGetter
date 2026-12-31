@@ -17,11 +17,14 @@ const PATTERNS: Array<[RegExp, MediaErrorCode]> = [
   ],
 ];
 
-/** Only ERROR lines count: a run can warn about a login and still succeed. */
+/** yt-dlp's `ERROR: …` and gallery-dl's `[tiktok][error] …`. */
+const ERROR_LINE = /^(?:ERROR:|\[[^\]]+\]\[error\])/;
+
+/** Only error lines count: a warning can mention a login or a 429 the run recovered from. */
 export function classifyMediaError(output: string): MediaErrorCode | null {
   const errors = output
     .split("\n")
-    .filter((line) => /error/i.test(line))
+    .filter((line) => ERROR_LINE.test(line))
     .join("\n");
   return PATTERNS.find(([pattern]) => pattern.test(errors))?.[1] ?? null;
 }

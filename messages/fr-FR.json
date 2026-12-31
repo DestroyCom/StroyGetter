@@ -205,7 +205,7 @@
     "retryButton": "Réessayer · {format}",
     "converting": "Conversion en cours… ne fermez pas l'onglet.",
     "saving": "Enregistrement sur votre appareil…",
-    "disclaimer": "Streamé directement sur votre appareil. Rien n'est stocké chez nous. Ne téléchargez que vos propres contenus.",
+    "disclaimer": "Streamé directement sur votre appareil. Les fichiers peuvent être mis en cache sur nos serveurs pour une courte durée, puis supprimés automatiquement. Ne téléchargez que vos propres contenus.",
     "errorDownload": "Une erreur est survenue lors du téléchargement. Veuillez réessayer.",
     "errorQuotaPersonal": "Vous avez atteint votre limite quotidienne de téléchargements {source}. Elle évite que {source} bloque le service.",
     "errorQuotaGlobal": "Le site a atteint sa limite horaire de téléchargements {source}, pour éviter d'être bloqué par {source}. Réessayez un peu plus tard.",

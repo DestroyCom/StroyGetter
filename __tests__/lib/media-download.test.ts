@@ -148,4 +148,38 @@ describe("getMediaFile", () => {
     expect(refused).toMatchObject({ kind: "quota", reason: "personal" });
     expect(allowed).toMatchObject({ kind: "file" });
   });
+
+  it("checks everyone who joined, even after several refusals in a row", async () => {
+    vi.stubEnv("TWITCH_QUOTA_PER_IP_PER_DAY", "1");
+    await getMediaFile({ ...video, quality: "480", ipHash: "a" });
+    await getMediaFile({ ...video, quality: "360", ipHash: "b" });
+    const results = await Promise.all(
+      ["a", "b", "c"].map((ipHash) => getMediaFile({ ...video, ipHash }))
+    );
+    expect(results.map((r) => r.kind)).toEqual(["quota", "quota", "file"]);
+  });
+
+  it("bounds conversions of cached videos, and refuses them when the queue is full", async () => {
+    vi.stubEnv("TWITCH_MAX_CONCURRENT", "1");
+    vi.stubEnv("TWITCH_MAX_QUEUE", "1");
+    const audios = ["A", "B", "C"].map((slug): MediaRequest => {
+      const clip = resolveTwitchRef(`https://clips.twitch.tv/${slug}`);
+      if (!clip) throw new Error("no ref");
+      return { ...audio, ref: clip };
+    });
+    for (const { ref: clip } of audios) await getMediaFile({ ...video, ref: clip });
+
+    let running = 0;
+    let peak = 0;
+    runProcess.mockImplementation(async (bin: string, args: string[]) => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      await writeOutput(bin, args);
+      running--;
+    });
+    const results = await Promise.all(audios.map((a) => getMediaFile(a)));
+    expect(peak).toBe(1);
+    expect(results.filter((r) => r.kind === "file")).toHaveLength(2);
+    expect(results.find((r) => r.kind === "quota")).toMatchObject({ reason: "busy" });
+  });
 });

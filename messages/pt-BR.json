@@ -205,7 +205,7 @@
     "retryButton": "Tentar novamente · {format}",
     "converting": "Convertendo… aguarde e não feche a aba.",
     "saving": "Salvando no seu dispositivo…",
-    "disclaimer": "Transmitido diretamente para o seu dispositivo. Nada é armazenado nos nossos servidores. Baixe apenas conteúdo sobre os quais possui os direitos.",
+    "disclaimer": "Transmitido diretamente para o seu dispositivo. Os arquivos podem ficar em cache nos nossos servidores por pouco tempo e depois são excluídos automaticamente. Baixe apenas conteúdo sobre os quais possui os direitos.",
     "errorDownload": "Ocorreu um erro durante o download. Por favor, tente novamente.",
     "errorQuotaPersonal": "Você atingiu seu limite diário de downloads: {source}. Ele evita que o serviço seja bloqueado.",
     "errorQuotaGlobal": "O site atingiu o limite de downloads por hora ({source}), para evitar ser bloqueado. Tente novamente mais tarde.",
