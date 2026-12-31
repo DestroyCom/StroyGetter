@@ -14,6 +14,55 @@ export type UpdateEntry = {
 
 export const updates: UpdateEntry[] = [
   {
+    slug: "soundcloud-instagram-x-downloads",
+    title: "New: download from SoundCloud, Instagram and X",
+    date: "2026-12-31",
+    description:
+      "StroyGetter now supports SoundCloud tracks, public Instagram posts and X (Twitter) videos. TikTok and Twitch downloads got better too, and every platform has its own guide.",
+    keywords: [
+      "soundcloud downloader",
+      "soundcloud to mp3",
+      "instagram reels downloader",
+      "instagram photo downloader",
+      "twitter video downloader",
+      "download video from x",
+      "télécharger reel instagram",
+      "descargar video de twitter",
+      "baixar música do soundcloud",
+      "stroygetter update",
+    ],
+    sections: [
+      {
+        heading: "Three new platforms, same search field",
+        body: "Until now, StroyGetter worked with YouTube, TikTok and Twitch. It now accepts links from SoundCloud, Instagram and X as well. Nothing changes in the way you use it: paste a link, pick a format, download. There is still no account to create, no ad and nothing to install.",
+      },
+      {
+        heading: "SoundCloud: MP3, WAV or Library Ready",
+        body: "Paste the link of a track to get it as an MP3, as an uncompressed WAV for DJ software and audio editors, or as a Library Ready MP3 with the artwork, title, artist, genre and year already filled in, plus the album and lyrics when we can find them. Tracks are downloaded one at a time: playlists are not supported. SoundCloud Go+ tracks are protected or limited to a short preview, so StroyGetter tells you instead of saving an extract.",
+      },
+      {
+        heading: "Instagram: reels, videos, photos and carousels",
+        body: "Any public post works, without an Instagram account. Save a reel or a video as an MP4, keep only its sound as an MP3, or download photos in the largest size Instagram provides. In a carousel, you browse the items and keep the ones you want. Stories, highlights and private accounts are only visible to logged-in users, so they are not supported. Instagram also limits how many posts can be viewed without an account: at busy times, you may have to try again later.",
+      },
+      {
+        heading: "X (Twitter): videos and GIFs",
+        body: "Paste the link of a public post, from x.com or twitter.com, and choose a resolution or the sound only. If a post contains several videos, open the one you want on X and copy its own link. GIFs are saved as MP4 files, because that is how X stores them. Photos, Spaces and live broadcasts are not supported.",
+      },
+      {
+        heading: "TikTok and Twitch: less waiting, clearer errors",
+        body: "A TikTok or Twitch file that was prepared recently is now served again right away, whichever form of the link you paste, and an MP3 no longer needs a second download when its video is already there. When a post is private, deleted or out of reach, the page now says so in plain words. We also added a note for recent Twitch clips: many of them use H.265, a format some Windows PCs and browsers can't play. VLC, which is free, opens them.",
+      },
+      {
+        heading: "A page and a guide for every platform",
+        body: "Each platform has its own page, and a new step-by-step guide explains where to find the link, which format to choose and what to do when something goes wrong. They are available in English, French, Spanish and Portuguese, and you will find them all at the bottom of every page.",
+      },
+      {
+        heading: "Tell us what breaks",
+        body: "These platforms change often, and a download that works today can fail tomorrow. If a public link doesn't work, open an issue on GitHub with the link: it is the fastest way for us to fix it. And please only download content you own or have permission to use.",
+      },
+    ],
+  },
+  {
     slug: "youtube-downloads-are-back",
     title: "YouTube downloads are back on stroygetter.fr",
     date: "2026-12-22",

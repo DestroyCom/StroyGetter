@@ -598,6 +598,8 @@
     "faq3A": "Yes — pick the 'Audio only' option to get an MP3 at 192 kbps. The video stream is discarded and only the audio track is kept.",
     "faq4Q": "Is there a file size limit?",
     "faq4A": "We apply a generous limit (8 GB by default) which covers any realistic TikTok video. If you hit it, the download will fail with an error.",
+    "faq5Q": "Can I download TikTok photo posts?",
+    "faq5A": "Yes. Paste the link of a photo post to browse its pictures, then download the ones you want, one by one.",
     "githubTitle": "Open source on GitHub",
     "githubDesc": "Self-host or contribute · MIT licensed"
   },
@@ -739,6 +741,22 @@
     "feat6Desc": "Every download is logged locally in SQLite. Re-download any file from history without fetching it again.",
     "feat7Title": "Available in 4 languages",
     "feat7Desc": "The interface is available in English, French, Spanish (Latin America), and Brazilian Portuguese. Language is detected automatically from your OS/browser preferences and can be changed in Settings."
+  },
+  "guide": {
+    "label": "Guide",
+    "updated": "Updated {date}",
+    "contents": "Contents",
+    "needsTitle": "What you need",
+    "stepHeading": "Step {number}: {title}",
+    "legalTitle": "Is this legal?",
+    "legalBody": "It depends on your country and on what you download. Your own content, content under a free licence and content you have permission to save are fine in most places. Copying someone else's work without permission usually is not, and the terms of {source} may restrict downloads. StroyGetter is meant for personal and educational use.",
+    "troubleshootingTitle": "Troubleshooting",
+    "faqTitle": "FAQ",
+    "ctaTitle": "Ready to download?",
+    "ctaDesc": "Have your {source} link ready and paste it on the next page.",
+    "ctaButton": "Open the {source} downloader",
+    "moreGuides": "More guides",
+    "cardTitle": "Step-by-step guide"
   },
   "converter": {
     "common": {

@@ -5,10 +5,12 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Fragment, Suspense } from "react";
 import { FaqAccordion } from "@/components/custom/FaqAccordion";
 import { GetterInputServer } from "@/components/custom/GetterInputServer";
+import { GuideCard } from "@/components/custom/GuideCard";
 import { JsonLd } from "@/components/custom/JsonLd";
 import { SkeletonInput } from "@/components/custom/SkeletonInput";
 import { buildAlternates } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
+import { tiktokGuide } from "@/lib/guides";
 import { siteConfig } from "@/lib/site-config";
 
 export async function generateMetadata({
@@ -83,6 +85,7 @@ export default async function TikTokPage({ params }: { params: Promise<{ locale:
     { q: t("faq2Q"), a: t("faq2A") },
     { q: t("faq3Q"), a: t("faq3A") },
     { q: t("faq4Q"), a: t("faq4A") },
+    { q: t("faq5Q"), a: t("faq5A") },
   ];
 
   return (
@@ -252,6 +255,7 @@ export default async function TikTokPage({ params }: { params: Promise<{ locale:
             </div>
 
             <aside className="flex flex-col gap-5">
+              <GuideCard guide={tiktokGuide} locale={locale} />
               <a
                 href={siteConfig.githubUrl}
                 target="_blank"

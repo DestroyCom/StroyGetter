@@ -598,6 +598,8 @@
     "faq3A": "Oui — choisissez 'Audio seul' pour obtenir un MP3 à 192 kbps. Le flux vidéo est ignoré.",
     "faq4Q": "Y a-t-il une limite de taille de fichier ?",
     "faq4A": "Nous appliquons une limite généreuse (8 Go par défaut) qui couvre toute vidéo TikTok réaliste.",
+    "faq5Q": "Puis-je télécharger les posts photo TikTok ?",
+    "faq5A": "Oui. Collez le lien d'un post photo pour parcourir ses images, puis téléchargez celles que vous voulez, une par une.",
     "githubTitle": "Open source sur GitHub",
     "githubDesc": "Hébergez vous-même ou contribuez · Licence MIT"
   },
@@ -739,6 +741,22 @@
     "feat6Desc": "Chaque téléchargement est enregistré localement dans SQLite. Re-téléchargez n'importe quel fichier depuis l'historique sans le récupérer à nouveau.",
     "feat7Title": "Disponible en 4 langues",
     "feat7Desc": "L'interface est disponible en anglais, français, espagnol (Amérique latine) et portugais brésilien. La langue est détectée automatiquement depuis les préférences de votre OS/navigateur et peut être modifiée dans les Paramètres."
+  },
+  "guide": {
+    "label": "Guide",
+    "updated": "Mis à jour en {date}",
+    "contents": "Sommaire",
+    "needsTitle": "Ce qu'il vous faut",
+    "stepHeading": "Étape {number} : {title}",
+    "legalTitle": "Est-ce légal ?",
+    "legalBody": "Cela dépend de votre pays et de ce que vous téléchargez. Vos propres contenus, ceux sous licence libre et ceux que l'on vous a autorisé à enregistrer ne posent en général pas de problème. Copier l'œuvre de quelqu'un d'autre sans autorisation est en général interdit, et les conditions d'utilisation de la plateforme peuvent limiter le téléchargement. StroyGetter est destiné à un usage personnel et éducatif.",
+    "troubleshootingTitle": "En cas de problème",
+    "faqTitle": "FAQ",
+    "ctaTitle": "Prêt à télécharger ?",
+    "ctaDesc": "Préparez votre lien {source} et collez-le sur la page suivante.",
+    "ctaButton": "Ouvrir le téléchargeur {source}",
+    "moreGuides": "Autres guides",
+    "cardTitle": "Guide pas à pas"
   },
   "converter": {
     "common": {
