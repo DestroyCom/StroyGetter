@@ -3,7 +3,9 @@
 import { spawn } from "node:child_process";
 import { getGalleryDlBinaryPath } from "@/lib/gallery-dl-binary";
 import { logger } from "@/lib/logger";
+import { classifyMediaError } from "@/lib/media-errors";
 import type { TikTokPhotoData } from "@/lib/types";
+import { TtlCache } from "@/lib/youtube-info-cache";
 
 const log = logger.child({ module: "fetch-tiktok-photo-infos" });
 
@@ -51,6 +53,27 @@ function runGalleryDlDumpJson(url: string): Promise<GalleryDlItem[]> {
   });
 }
 
+// In memory only: the image URLs are signed and expire.
+const cache = new TtlCache<TikTokPhotoData>(10 * 60 * 1000, 100);
+
+/** Thrown through the cache so a failure is never kept. */
+class PhotoFetchError extends Error {}
+
+export async function getTikTokPhotoInfos(
+  url: string
+): Promise<TikTokPhotoData | { error: string }> {
+  try {
+    return await cache.get(url, async () => {
+      const result = await fetchPhotoInfos(url);
+      if ("error" in result) throw new PhotoFetchError(result.error);
+      return result;
+    });
+  } catch (err) {
+    if (err instanceof PhotoFetchError) return { error: err.message };
+    throw err;
+  }
+}
+
 async function resolveItems(url: string): Promise<GalleryDlItem[]> {
   const items = await runGalleryDlDumpJson(url);
   // Type-6 item = URL redirect (short URLs like vm.tiktok.com resolve to canonical)
@@ -64,9 +87,7 @@ async function resolveItems(url: string): Promise<GalleryDlItem[]> {
   return items;
 }
 
-export async function getTikTokPhotoInfos(
-  url: string
-): Promise<TikTokPhotoData | { error: string }> {
+async function fetchPhotoInfos(url: string): Promise<TikTokPhotoData | { error: string }> {
   log.info({ url }, "Fetching TikTok photo post via gallery-dl");
   const startTime = Date.now();
 
@@ -76,7 +97,7 @@ export async function getTikTokPhotoInfos(
   } catch (err) {
     const msg = err instanceof Error ? err.message : "gallery-dl failed";
     log.error({ url, err, durationMs: Date.now() - startTime }, `gallery-dl error: ${msg}`);
-    return { error: msg };
+    return { error: classifyMediaError(msg) ?? "FETCH_FAILED" };
   }
 
   // Find the first type-2 item that has imagePost data (the full post metadata)
@@ -91,7 +112,7 @@ export async function getTikTokPhotoInfos(
 
   if (!postEntry) {
     log.warn({ url, itemCount: items.length }, "No photo post found in gallery-dl output");
-    return { error: "No photo post data found" };
+    return { error: "FETCH_FAILED" };
   }
 
   // biome-ignore lint/suspicious/noExplicitAny: raw TikTok API shape
