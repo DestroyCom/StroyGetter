@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { routing } from "@/i18n/routing";
+import { guides } from "@/lib/guides";
 import { siteConfig } from "@/lib/site-config";
 import { updates } from "@/lib/updates";
 
@@ -49,6 +50,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...localeEntries("/library-ready", new Date("2026-05-20"), "monthly", 0.9),
     ...englishEntry("/how-to-use-library-ready", new Date("2026-05-20"), "monthly", 0.7),
     ...englishEntry("/how-to-download-youtube-videos", new Date("2026-05-11"), "monthly", 0.8),
+    ...guides.flatMap((g) => localeEntries(`/${g.slug}`, new Date(g.updated), "monthly", 0.8)),
     ...(updates.length > 0
       ? localeEntries("/updates", new Date(updates[0].date), "monthly", 0.7)
       : []),

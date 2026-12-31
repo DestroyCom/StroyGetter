@@ -14,6 +14,55 @@ export type UpdateEntry = {
 
 export const updates: UpdateEntry[] = [
   {
+    slug: "soundcloud-instagram-x-downloads",
+    title: "New: download from SoundCloud, Instagram and X",
+    date: "2026-12-31",
+    description:
+      "StroyGetter now supports SoundCloud tracks, public Instagram posts and X (Twitter) videos. TikTok and Twitch downloads got better too, and every platform has its own guide.",
+    keywords: [
+      "soundcloud downloader",
+      "soundcloud to mp3",
+      "instagram reels downloader",
+      "instagram photo downloader",
+      "twitter video downloader",
+      "download video from x",
+      "télécharger reel instagram",
+      "descargar video de twitter",
+      "baixar música do soundcloud",
+      "stroygetter update",
+    ],
+    sections: [
+      {
+        heading: "Three new platforms, same search field",
+        body: "Until now, StroyGetter worked with YouTube, TikTok and Twitch. It now accepts links from SoundCloud, Instagram and X as well. Nothing changes in the way you use it: paste a link, pick a format, download. There is still no account to create, no ad and nothing to install.",
+      },
+      {
+        heading: "SoundCloud: MP3, WAV or Library Ready",
+        body: "Paste the link of a track to get it as an MP3, as an uncompressed WAV for DJ software and audio editors, or as a Library Ready MP3 with the artwork, title, artist, genre and year already filled in, plus the album and lyrics when we can find them. Tracks are downloaded one at a time: playlists are not supported. SoundCloud Go+ tracks are protected or limited to a short preview, so StroyGetter tells you instead of saving an extract.",
+      },
+      {
+        heading: "Instagram: reels, videos, photos and carousels",
+        body: "Any public post works, without an Instagram account. Save a reel or a video as an MP4, keep only its sound as an MP3, or download photos in the largest size Instagram provides. In a carousel, you browse the items and keep the ones you want. Stories, highlights and private accounts are only visible to logged-in users, so they are not supported. Instagram also limits how many posts can be viewed without an account: at busy times, you may have to try again later.",
+      },
+      {
+        heading: "X (Twitter): videos and GIFs",
+        body: "Paste the link of a public post, from x.com or twitter.com, and choose a resolution or the sound only. If a post contains several videos, open the one you want on X and copy its own link. GIFs are saved as MP4 files, because that is how X stores them. Photos, Spaces and live broadcasts are not supported.",
+      },
+      {
+        heading: "TikTok and Twitch: a lighter engine, clearer errors",
+        body: "We reworked the way StroyGetter talks to TikTok and Twitch, so a download now takes fewer requests for the same result. When a post is private, deleted or out of reach, the page says so in plain words. We also added a note for recent Twitch clips: many of them use H.265, a format some Windows PCs and browsers can't play. VLC, which is free, opens them.",
+      },
+      {
+        heading: "A page and a guide for every platform",
+        body: "Each platform has its own page, and a new step-by-step guide explains where to find the link, which format to choose and what to do when something goes wrong. They are available in English, French, Spanish and Portuguese, and you will find them all at the bottom of every page.",
+      },
+      {
+        heading: "Tell us what breaks",
+        body: "These platforms change often, and a download that works today can fail tomorrow. If a public link doesn't work, open an issue on GitHub with the link: it is the fastest way for us to fix it. And please only download content you own or have permission to use.",
+      },
+    ],
+  },
+  {
     slug: "youtube-downloads-are-back",
     title: "YouTube downloads are back on stroygetter.fr",
     date: "2026-12-22",
@@ -40,11 +89,11 @@ export const updates: UpdateEntry[] = [
       },
       {
         heading: "Fewer calls to YouTube for the same result",
-        body: "The less often we knock on YouTube's door, the longer this new setup stays healthy. So we also trimmed the download path. Video information is now fetched once and shared between the page you see and the download that follows, instead of being requested several times. MP4 files are produced by a single download step instead of several. And when a file has already been prepared recently, StroyGetter checks its cache first and serves it directly, without contacting YouTube at all. In practice, a typical MP4 download now costs a fraction of the calls it used to.",
+        body: "The less often we knock on YouTube's door, the longer this new setup stays healthy. So we also trimmed the download path. Video information is now fetched once and shared between the page you see and the download that follows, instead of being requested several times. MP4 files are produced by a single download step instead of several. In practice, a typical MP4 download now costs a fraction of the calls it used to.",
       },
       {
         heading: "Fair-use limits on the web version",
-        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. YouTube downloads are also spaced out and handled a few at a time, so at busy moments you may wait a little longer than usual, or be asked to try again a minute later. If you do reach a limit, StroyGetter tells you clearly which one and points you to the desktop app. Files served from the cache do not count toward your limit, and TikTok and Twitch downloads are not limited at all.",
+        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. YouTube downloads are also spaced out and handled a few at a time, so at busy moments you may wait a little longer than usual, or be asked to try again a minute later. If you do reach a limit, StroyGetter tells you clearly which one and points you to the desktop app. TikTok and Twitch downloads are not limited at all.",
       },
       {
         heading: "StroyGetter Native: still zero restrictions",
@@ -295,10 +344,6 @@ export const updates: UpdateEntry[] = [
       {
         heading: "A lighter, faster server",
         body: "We moved to a much lighter server setup that starts faster and consumes fewer resources. For you that means quicker response times when you paste a URL and less time staring at the loading spinner before your download begins.",
-      },
-      {
-        heading: "Smarter caching",
-        body: "If you download the same video twice, StroyGetter now recognises it immediately and serves the cached file in seconds. No re-downloading from YouTube, no waiting — just instant delivery.",
       },
     ],
   },

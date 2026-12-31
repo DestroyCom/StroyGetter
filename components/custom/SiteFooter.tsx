@@ -1,11 +1,14 @@
 import Image from "next/image";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import logo from "@/assets/logo.svg";
 import { Link } from "@/i18n/navigation";
+import { guides } from "@/lib/guides";
+import type { GuideLocale } from "@/lib/guides/types";
 import { siteConfig } from "@/lib/site-config";
 
 export function SiteFooter() {
   const t = useTranslations("footer");
+  const locale = useLocale() as GuideLocale;
 
   return (
     <footer className="bg-stroy-900 border-t-2 border-white/10 pt-16 pb-8">
@@ -96,6 +99,13 @@ export function SiteFooter() {
                   {t("learnHowTo")}
                 </Link>
               </li>
+              {guides.map((g) => (
+                <li key={g.slug}>
+                  <Link href={`/${g.slug}`} className="transition-colors hover:text-white">
+                    {g.content[locale].title}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link href="/#faq" className="transition-colors hover:text-white">
                   {t("learnGlossary")}

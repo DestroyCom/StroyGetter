@@ -23,7 +23,7 @@ export async function generateMetadata({
   if (!update) return {};
   const path = `/updates/${update.slug}`;
   return {
-    title: `${update.title} — StroyGetter`,
+    title: update.title,
     description: update.description,
     keywords: update.keywords,
     alternates: buildEnglishOnlyAlternates(path),

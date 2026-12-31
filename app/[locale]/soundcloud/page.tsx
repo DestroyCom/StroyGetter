@@ -13,10 +13,12 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Fragment, Suspense } from "react";
 import { FaqAccordion } from "@/components/custom/FaqAccordion";
 import { GetterInputServer } from "@/components/custom/GetterInputServer";
+import { GuideCard } from "@/components/custom/GuideCard";
 import { JsonLd } from "@/components/custom/JsonLd";
 import { SkeletonInput } from "@/components/custom/SkeletonInput";
 import { buildAlternates } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
+import { soundcloudGuide } from "@/lib/guides";
 import { siteConfig } from "@/lib/site-config";
 
 export async function generateMetadata({
@@ -264,6 +266,7 @@ export default async function SoundcloudPage({ params }: { params: Promise<{ loc
             </div>
 
             <aside className="flex flex-col gap-5">
+              <GuideCard guide={soundcloudGuide} locale={locale} />
               <a
                 href={siteConfig.githubUrl}
                 target="_blank"

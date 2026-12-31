@@ -5,10 +5,12 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Fragment, Suspense } from "react";
 import { FaqAccordion } from "@/components/custom/FaqAccordion";
 import { GetterInputServer } from "@/components/custom/GetterInputServer";
+import { GuideCard } from "@/components/custom/GuideCard";
 import { JsonLd } from "@/components/custom/JsonLd";
 import { SkeletonInput } from "@/components/custom/SkeletonInput";
 import { buildAlternates } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
+import { instagramGuide } from "@/lib/guides";
 import { siteConfig } from "@/lib/site-config";
 
 export async function generateMetadata({
@@ -252,6 +254,7 @@ export default async function InstagramPage({ params }: { params: Promise<{ loca
             </div>
 
             <aside className="flex flex-col gap-5">
+              <GuideCard guide={instagramGuide} locale={locale} />
               <a
                 href={siteConfig.githubUrl}
                 target="_blank"
