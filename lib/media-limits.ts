@@ -2,13 +2,16 @@ import { createDownloadGate, type DownloadGate, type QuotaConfig } from "@/lib/d
 import { intEnv } from "@/lib/env";
 import type { MediaSource } from "@/lib/media-ref";
 
+/** SoundCloud has its own route (audio only, own tags) but shares these limits. */
+type LimitedSource = MediaSource | "soundcloud";
+
 /**
  * Limits per source, same mechanism as YouTube. These sources do not flag the server as
  * YouTube does, so only the queue is on by default: it bounds how many yt-dlp / ffmpeg
  * processes run at once. Quotas are opt-in. For every number, 0 turns that limit off;
  * `<SOURCE>_QUOTA_ENABLED=false` turns them all off, queue included, as for YouTube.
  */
-export function getMediaLimits(source: MediaSource): QuotaConfig {
+export function getMediaLimits(source: LimitedSource): QuotaConfig {
   const prefix = source.toUpperCase();
   return {
     enabled: process.env[`${prefix}_QUOTA_ENABLED`] !== "false",
@@ -21,9 +24,9 @@ export function getMediaLimits(source: MediaSource): QuotaConfig {
   };
 }
 
-const gates = new Map<MediaSource, DownloadGate>();
+const gates = new Map<LimitedSource, DownloadGate>();
 
-export function getMediaGate(source: MediaSource): DownloadGate {
+export function getMediaGate(source: LimitedSource): DownloadGate {
   let gate = gates.get(source);
   if (!gate) {
     gate = createDownloadGate(() => getMediaLimits(source));

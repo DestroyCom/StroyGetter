@@ -7,6 +7,7 @@ import { siteConfig } from "@/lib/site-config";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
+import { getSoundcloudInfos } from "./fetchSoundcloudInfos";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
 
@@ -16,6 +17,7 @@ const SOURCE_ENABLED: Record<string, boolean> = {
   youtube: siteConfig.enableYoutube,
   tiktok: siteConfig.enableTiktok,
   twitch: siteConfig.enableTwitch,
+  soundcloud: siteConfig.enableSoundcloud,
 };
 
 export const getVideoInfos = async (url: string) => {
@@ -33,6 +35,10 @@ export const getVideoInfos = async (url: string) => {
 
   if (source === "twitch") {
     return getTwitchInfos(url);
+  }
+
+  if (source === "soundcloud") {
+    return getSoundcloudInfos(url);
   }
 
   if (source !== "youtube") {
