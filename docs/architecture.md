@@ -17,7 +17,6 @@ app/
     download/tiktok-{video,audio,image}/  # TikTok (image = CDN stream-through proxy)
     download/twitch-{video,audio}/        # Twitch clips
     download/twitter-{video,audio}/       # X (Twitter) videos and GIFs
-    download/twitter-media/               # Photos and GIFs of X posts with photos (stream-through)
     health/                    # Health check
 components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
 functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchTwitterInfos, getYoutubeUrl, resolveVideoUrl
@@ -31,7 +30,6 @@ lib/
   media-limits.ts     # Per-source queue and quotas (download-gate.ts, shared with YouTube)
   media-errors.ts     # yt-dlp output → error codes the UI translates
   twitter.ts          # X (Twitter): post URL parsing, format list, yt-dlp restrictions
-  twitter-media.ts    # X (Twitter): photos of a post, allowlist for the media route
   route-utils.ts      # Shared route helpers (streaming, headers)
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection

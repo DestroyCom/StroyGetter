@@ -10,13 +10,9 @@ import { getMediaFile } from "@/lib/media-download";
 import { type MediaRef, resolveTwitterRef } from "@/lib/media-ref";
 import { getServerConf } from "@/lib/server-conf";
 import { twitterFormatSelector } from "@/lib/twitter";
-import { getTwitterPost, parseTwitterFile } from "@/lib/twitter-media";
 
-// Public post with a video, also used by yt-dlp's own tests
-const VIDEO_URL = "https://twitter.com/starwars/status/665052190608723968";
-
-// Public post with photos only. Another one can be tried with X_PHOTO_URL.
-const PHOTO_URL = process.env.X_PHOTO_URL ?? "https://x.com/BarackObama/status/266031293945503744";
+// Public post with a 4 s video, with sound (checked against X on 2026-12-31)
+const VIDEO_URL = "https://x.com/i/status/1577719286659006464";
 
 const itLocal = it.skipIf(!!process.env.CI);
 
@@ -55,19 +51,5 @@ describe("X fetch integration — real network required", () => {
       }
     },
     120_000
-  );
-
-  itLocal(
-    "lists the photos of a public post, then downloads the first one",
-    async () => {
-      const post = await getTwitterPost(PHOTO_URL);
-      if (!post) throw new Error("No photo found");
-      const source = new URL(post.items[0].downloadUrl, "http://localhost").searchParams.get("url");
-      const file = parseTwitterFile(source ?? "");
-      const res = await fetch(file?.urls[0] ?? "");
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-type")).toMatch(/^image\//);
-    },
-    30_000
   );
 });

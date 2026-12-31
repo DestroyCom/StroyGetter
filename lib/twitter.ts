@@ -11,7 +11,7 @@ import { TWITTER_ITAG } from "@/lib/types";
 
 const HOST_PATTERN = /^https?:\/\/(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com(?:[/?#]|$)/i;
 const POST_PATTERN =
-  /^https:\/\/(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com\/(?:i\/web|\w{1,15})\/status\/(\d{1,20})(?:\/(video|photo)\/(\d{1,2}))?\/?(?:[?#].*)?$/i;
+  /^https:\/\/(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com\/(?:i\/web|\w{1,15})\/status\/(\d{1,20})(?:\/(?:video|photo)\/(\d{1,2}))?\/?(?:[?#].*)?$/i;
 
 /** Any link to X, including the ones we can't download (profiles, Spaces, broadcasts…). */
 export function isTwitterHost(url: string): boolean {
@@ -24,18 +24,15 @@ export function isTwitterHost(url: string): boolean {
  * One post has many URLs (twitter.com / x.com, any username, tracking params), so the
  * canonical one is what goes to yt-dlp and to the file cache.
  *
- * `/video/N` selects the Nth media of the post and is kept. `/video/1` is dropped: it is the
- * default anyway, and yt-dlp rejects it on GIF posts. `/photo/N` too: a post with photos is
- * shown whole.
+ * `/video/N` selects the Nth media of the post and is kept. `/video/1` and `/photo/1` are
+ * dropped: they are the default anyway, and yt-dlp rejects them on GIF posts.
  */
 export function canonicalTwitterUrl(url: string): string | null {
   const match = url.trim().match(POST_PATTERN);
   if (!match) return null;
-  const [, id, media, index] = match;
+  const [, id, index] = match;
   const base = `https://x.com/i/status/${id}`;
-  return media?.toLowerCase() === "video" && Number(index) > 1
-    ? `${base}/video/${Number(index)}`
-    : base;
+  return index && Number(index) > 1 ? `${base}/video/${Number(index)}` : base;
 }
 
 /**
@@ -105,9 +102,6 @@ export function isTwitterGif(formats: TwitterYtDlpFormat[]): boolean {
   return formats.length > 0 && formats.every((f) => f.url?.includes("/tweet_video/"));
 }
 
-/** `quality` of the videos listed next to photos, where there is no quality picker. */
-export const TWITTER_BEST = "best";
-
 /** Allowlist for a format id coming from the client, e.g. "http-2176", "hls-1523". */
 export function isTwitterFormatId(formatId: string): boolean {
   return /^(?:http|hls)[A-Za-z0-9_.-]{0,60}$/.test(formatId);
@@ -115,6 +109,5 @@ export function isTwitterFormatId(formatId: string): boolean {
 
 /** yt-dlp `-f` value. HLS video streams have no sound, so the audio stream is added. */
 export function twitterFormatSelector(formatId: string): string {
-  if (formatId === TWITTER_BEST) return "bestvideo*+bestaudio/best";
   return isHls(formatId) ? `${formatId}+bestaudio/${formatId}` : formatId;
 }

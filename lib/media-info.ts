@@ -38,6 +38,8 @@ type YtDlpDump = {
   duration?: number;
   thumbnail?: string;
   formats?: YtDlpFormat[];
+  webpage_url?: string;
+  playlist_index?: number | null;
 };
 
 const EXTRACT_TIMEOUT_MS = 60_000;
@@ -85,11 +87,20 @@ const FORMAT_LISTS: Record<MediaSource, (formats: YtDlpFormat[]) => FormatData[]
   twitter: buildTwitterFormats,
 };
 
+/** yt-dlp numbers the videos of an X post that holds several ("My post #2"). */
+function titleOf(source: MediaSource, dump: YtDlpDump): string {
+  const title = dump.title ?? "Unknown title";
+  const isNumbered =
+    source === "twitter" &&
+    (dump.playlist_index != null || /\/video\/\d+$/.test(dump.webpage_url ?? ""));
+  return isNumbered ? title.replace(/ #\d+$/, "") : title;
+}
+
 export function buildMediaInfo(source: MediaSource, dump: YtDlpDump): MediaInfo {
   return {
-    title: dump.title ?? "Unknown title",
+    title: titleOf(source, dump),
     author: dump.uploader ?? "",
-    duration: dump.duration ?? 0,
+    duration: Math.round(dump.duration ?? 0),
     thumbnail: dump.thumbnail ?? "",
     formats: FORMAT_LISTS[source](dump.formats ?? []),
     ...(source === "twitter" && { hasAudio: !isTwitterGif(dump.formats ?? []) }),

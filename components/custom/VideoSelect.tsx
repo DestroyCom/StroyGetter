@@ -16,10 +16,9 @@ import {
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import type { TikTokPhotoData, TwitterPostData, VideoData } from "@/lib/types";
+import type { TikTokPhotoData, VideoData } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { PostSlider } from "./PostSlider";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
 import { VideoLoading } from "./VideoLoading";
 
@@ -232,7 +231,6 @@ export const VideoSelect = ({ source }: Props) => {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showNativeCta, setShowNativeCta] = useState(false);
   const [photoData, setPhotoData] = useState<TikTokPhotoData | null>(null);
-  const [twitterPost, setTwitterPost] = useState<TwitterPostData | null>(null);
 
   useEffect(() => {
     if (!videoUrl) router.push("/");
@@ -244,7 +242,6 @@ export const VideoSelect = ({ source }: Props) => {
     setDownloadError(null);
     setShowNativeCta(false);
     setPhotoData(null);
-    setTwitterPost(null);
     setIsLoading(true);
     setFmt(defaultFmt);
 
@@ -260,18 +257,6 @@ export const VideoSelect = ({ source }: Props) => {
             author: value.video_details.author,
             duration_s: 0,
             format_count: value.images.length,
-          });
-          return;
-        }
-        if ("type" in value && value.type === "twitter-post") {
-          setTwitterPost(value);
-          setIsLoading(false);
-          track("video_loaded", {
-            source,
-            title: value.video_details.title,
-            author: value.video_details.author,
-            duration_s: 0,
-            format_count: value.items.length,
           });
           return;
         }
@@ -463,21 +448,6 @@ export const VideoSelect = ({ source }: Props) => {
 
   if (isLoading) return <VideoLoading />;
   if (photoData) return <TikTokPhotoSlider data={photoData} />;
-  if (twitterPost) {
-    return (
-      <PostSlider
-        source="twitter"
-        title={twitterPost.video_details.title}
-        author={twitterPost.video_details.author}
-        items={twitterPost.items}
-        errorText={(code) =>
-          isMediaErrorCode(code)
-            ? t(MEDIA_ERROR_KEYS[code], { source: SOURCE_NAMES.twitter })
-            : null
-        }
-      />
-    );
-  }
 
   if (error || !videoData) {
     return (

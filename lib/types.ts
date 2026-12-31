@@ -37,25 +37,6 @@ export const TWITTER_ITAG = {
   VIDEO_BASE: 510,
 } as const;
 
-/** One photo or video of a post, as shown by PostSlider. */
-export interface PostItem {
-  kind: "photo" | "video";
-  previewUrl: string;
-  /** Photos: URL of the file. Videos: URL that prepares the file and returns `{ downloadUrl }`. */
-  downloadUrl: string;
-}
-
-/** Post on X that has at least one photo. */
-export interface TwitterPostData {
-  type: "twitter-post";
-  items: PostItem[];
-  video_details: {
-    title: string;
-    author: string;
-    thumbnail: string;
-  };
-}
-
 export interface TikTokPhotoImage {
   url: string;
   width: number;

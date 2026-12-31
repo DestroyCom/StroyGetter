@@ -35,7 +35,7 @@ pnpm test:watch      # Watch mode
 
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
 
-**X (Twitter)**: `lib/twitter.ts`, public posts only, no account. Videos and GIFs: same pipeline as TikTok / Twitch. Photos: `lib/twitter-media.ts` asks the endpoint behind X's embedded posts first (yt-dlp ignores photos). A post with at least one photo opens in `PostSlider`, videos included; files come from `/api/download/twitter-media` (not cached, X's CDN only). If that lookup fails, yt-dlp still handles the videos. yt-dlp always gets `TWITTER_YTDLP_ARGS` / `TWITTER_YTDLP_OPT`: `--use-extractors twitter` stops yt-dlp from following links found in a post (SSRF). Never pass `COOKIES_PATH` cookies: visitors would see through the operator's X account.
+**X (Twitter)**: `lib/twitter.ts`, videos and GIFs of public posts only, no account. Same pipeline as TikTok / Twitch. yt-dlp always gets `TWITTER_YTDLP_ARGS` / `TWITTER_YTDLP_OPT`: `--use-extractors twitter` stops yt-dlp from following links found in a post (SSRF). Never pass `COOKIES_PATH` cookies: visitors would see through the operator's X account.
 
 **Temp directory structure**: Dev uses `./temp/{source,cached}`, production uses `/temp/stroygetter/{source,cached}`. Created automatically on first request via `initializeConf()`.
 
