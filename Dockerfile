@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1.7
 
 # ── base ─────────────────────────────────────────────────────────────────────
-FROM node:22-alpine3.21 AS base
+FROM node:26-alpine3.25 AS base
 RUN apk add --no-cache ffmpeg python3
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+# Node 25+ no longer ships corepack. Keep in sync with packageManager in package.json.
+RUN npm install -g pnpm@10.32.1
 
 # ── deps ─────────────────────────────────────────────────────────────────────
 FROM base AS deps
@@ -33,7 +34,7 @@ RUN PRISMA_VERSION=$(node -p "require('/app/node_modules/prisma/package.json').v
       "prisma@${PRISMA_VERSION}" "dotenv@${DOTENV_VERSION}"
 
 # ── runner ───────────────────────────────────────────────────────────────────
-FROM node:22-alpine3.21 AS runner
+FROM node:26-alpine3.25 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

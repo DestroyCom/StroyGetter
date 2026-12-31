@@ -1,0 +1,26 @@
+name: Security audit
+
+# Fails when a dependency has a known high or critical vulnerability. GitHub
+# notifies about failed scheduled runs, so a new advisory does not go unseen.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/security_audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - run: pnpm audit --audit-level high
