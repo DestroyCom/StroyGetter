@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { sanitizeDownloadTitle } from "@/lib/serverUtils";
 import type { InstagramItem, InstagramPostData } from "@/lib/types";
 
 /**
@@ -45,8 +46,11 @@ type Thumbnail = { url?: string; width?: number; height?: number };
 /** The parts of a `yt-dlp -J` entry we rely on. */
 export type InstagramEntry = {
   _type?: string;
+  /** Short code of the post, as in its URL. */
+  id?: string;
   title?: string;
   description?: string | null;
+  /** Username. */
   channel?: string;
   uploader?: string;
   duration?: number | null;
@@ -91,6 +95,17 @@ function postTitle(dump: InstagramEntry): string {
   return (caption ?? dump.title ?? "Instagram").slice(0, 120);
 }
 
+/** "@handle-title-id", without the parts that are unknown. */
+function postFileName(dump: InstagramEntry): string {
+  const parts = [
+    dump.channel && `@${dump.channel}`,
+    // Without a caption, yt-dlp's title only repeats the username
+    dump.description && sanitizeDownloadTitle(postTitle(dump)),
+    dump.id,
+  ];
+  return parts.filter(Boolean).join("-") || "Instagram";
+}
+
 export function parseInstagramPost(dump: InstagramEntry): InstagramPostData {
   // `index` stays the 1-based position in the post, even if an entry is unusable.
   const items = getInstagramEntries(dump)
@@ -100,6 +115,7 @@ export function parseInstagramPost(dump: InstagramEntry): InstagramPostData {
 
   return {
     type: "instagram",
+    fileName: postFileName(dump),
     items,
     video_details: {
       title: postTitle(dump),

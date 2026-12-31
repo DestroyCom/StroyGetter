@@ -70,6 +70,16 @@ describe("parseInstagramPost", () => {
     expect(post.items[0].hasAudio).toBe(false);
   });
 
+  it("names files after the post", () => {
+    const post = { id: "Chb__r-1", channel: "nasa.gov", ...photo("p") };
+    const name = (entry: InstagramEntry) => parseInstagramPost(entry).fileName;
+    expect(name({ ...post, description: "Hello: été 🔥\nmore" })).toBe(
+      "@nasa.gov-Hello_ete-Chb__r-1"
+    );
+    expect(name({ ...post, title: "Photo by nasa.gov" })).toBe("@nasa.gov-Chb__r-1");
+    expect(name(photo("p"))).toBe("Instagram");
+  });
+
   it("rejects a post without any media", () => {
     expect(() => parseInstagramPost({ formats: [], thumbnails: [] })).toThrow(InstagramError);
   });

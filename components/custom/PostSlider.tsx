@@ -5,9 +5,12 @@ import { ChevronLeft, ChevronRight, Download, ImageIcon, Play } from "lucide-rea
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { track } from "@/lib/analytics";
+import { imageExtension } from "@/lib/post-filename";
 
 export type SliderItem = {
   kind: "photo" | "video";
+  /** Without extension. Videos: their route sets the name. */
+  fileName: string;
   previewUrl: string;
   /** Photos: URL of the file. Videos: URL that prepares the file and returns `{ downloadUrl }`. */
   downloadUrl: string;
@@ -75,10 +78,9 @@ export function PostSlider({ source, title, author, items, errorText }: Props) {
         if (!downloadUrl) throw new Error("Download failed");
         saveAs(downloadUrl, "");
       } else {
-        const disposition = res.headers.get("content-disposition");
-        const filename = disposition?.match(/filename="([^"]+)"/)?.[1];
-        const url = URL.createObjectURL(await res.blob());
-        saveAs(url, filename ?? `${source}-photo-${index}.jpg`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        saveAs(url, `${item.fileName}.${imageExtension(blob.type)}`);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 

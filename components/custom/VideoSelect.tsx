@@ -16,6 +16,7 @@ import {
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
+import { postItemName } from "@/lib/post-filename";
 import type { VideoSource } from "@/lib/serverUtils";
 import type { InstagramPostData, TikTokPhotoData, VideoData } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
@@ -45,9 +46,10 @@ const instagramDownloadUrl = (
   url: string,
   item: number,
   format: "mp4" | "mp3",
-  title: string
+  title: string,
+  name: string
 ): string =>
-  `/api/download/instagram?${new URLSearchParams({ url, item: `${item}`, format, title })}`;
+  `/api/download/instagram?${new URLSearchParams({ url, item: `${item}`, format, title, name })}`;
 
 type QuotaReason = "global" | "personal" | "busy";
 
@@ -433,7 +435,8 @@ export const VideoSelect = ({ source }: Props) => {
           videoUrl,
           1,
           fmt === "instagram-audio" ? "mp3" : "mp4",
-          videoData.title
+          videoData.title,
+          instagramPost?.fileName ?? videoData.title
         );
       else
         apiUrl = `/api/download/tiktok-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
@@ -526,14 +529,22 @@ export const VideoSelect = ({ source }: Props) => {
         source="instagram"
         title={title}
         author={author}
-        items={instagramPost.items.map((item) => ({
-          kind: item.kind,
-          previewUrl: item.previewUrl,
-          downloadUrl:
-            item.kind === "video"
-              ? `${instagramDownloadUrl(videoUrl, item.index, "mp4", `${title}_${item.index}`)}&prepare=1`
-              : item.imageUrl,
-        }))}
+        items={instagramPost.items.map((item) => {
+          const fileName = postItemName(
+            instagramPost.fileName,
+            item.index,
+            instagramPost.items.length
+          );
+          return {
+            kind: item.kind,
+            fileName,
+            previewUrl: item.previewUrl,
+            downloadUrl:
+              item.kind === "video"
+                ? `${instagramDownloadUrl(videoUrl, item.index, "mp4", title, fileName)}&prepare=1`
+                : item.imageUrl,
+          };
+        })}
         errorText={(code) => {
           const quotaReason = code.match(/^DOWNLOAD_QUOTA:(personal|global|busy)$/)?.[1];
           if (quotaReason) return quotaMessage(quotaReason as QuotaReason);

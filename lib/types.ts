@@ -46,6 +46,8 @@ export interface InstagramItem {
 
 export interface InstagramPostData {
   type: "instagram";
+  /** "@handle-title-id", without extension. */
+  fileName: string;
   items: InstagramItem[];
   video_details: {
     title: string;
@@ -62,6 +64,8 @@ export interface TikTokPhotoImage {
 
 export interface TikTokPhotoData {
   type: "photo";
+  /** "@handle-title-id", without extension. */
+  fileName: string;
   images: TikTokPhotoImage[];
   video_details: {
     title: string;

@@ -118,7 +118,7 @@ async function resolveFile(req: FileRequest): Promise<FileResult> {
   return { kind: "file", filePath: outputPath, cacheHit: false };
 }
 
-/** GET ?url=<post>&item=<1-based position>&format=mp4|mp3&title=<file name> */
+/** GET ?url=<post>&item=<1-based position>&format=mp4|mp3&title=<post title>&name=<file name> */
 export async function GET(request: Request) {
   const ipHash = hashIp(getClientIp(request));
   return runWithRequestContext(generateReqId(), ipHash, async () => {
@@ -183,7 +183,7 @@ export async function GET(request: Request) {
 
       return respondWithFile(request, {
         path: filePath,
-        title: sanitizeDownloadTitle(title) || "Instagram",
+        title: params.get("name")?.slice(0, 200) || sanitizeDownloadTitle(title) || "Instagram",
         ext: format,
         contentType: CONTENT_TYPES[format],
         deleteAfter: false,
