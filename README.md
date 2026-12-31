@@ -53,7 +53,7 @@ prisma/schema.prisma            # SQLite: Video → File
 
 ### Requirements
 
-- Node.js 22+
+- Node.js 26+ (LTS)
 - pnpm
 - FFmpeg in PATH (in `pnpm dev`, the `ffmpeg-static` fallback is used automatically; the standalone build leaves that binary out and needs FFmpeg in PATH)
 

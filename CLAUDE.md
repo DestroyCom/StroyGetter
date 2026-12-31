@@ -11,6 +11,7 @@ Next.js 16 video downloader (YouTube, TikTok, Twitch, X). Downloads streams via 
 | [i18n Guide](docs/i18n-guide.md)          | Ajouter une nouvelle locale            |
 | [Deployment](docs/deployment.md)          | Release pipeline, Docker, CI           |
 | [YouTube unblock](docs/youtube-unblock.md) | Bot wall YouTube, proxy, WARP, PO token |
+| [Test environments](docs/test-env.md)     | Tester une PR à la main, rapport de test |
 
 ## Commands
 
@@ -25,6 +26,7 @@ pnpm db:deploy       # Run Prisma migrations + generate client
 pnpm test            # Run all tests (vitest)
 pnpm test:unit       # Unit tests only (lib/)
 pnpm test:watch      # Watch mode
+pnpm test:env up 285 # Isolated Docker environment for a PR (/test-env skill)
 ```
 
 ## Key Patterns
