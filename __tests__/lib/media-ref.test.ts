@@ -60,6 +60,13 @@ describe("resolveTiktokRef", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("reports a dead share link, which TikTok sends to its home page", async () => {
+    mockFetch.mockResolvedValue(redirect("https://www.tiktok.com/?_r=1"));
+    await expect(resolveTiktokRef("https://vm.tiktok.com/ZMdead")).rejects.toMatchObject({
+      code: "MEDIA_UNAVAILABLE",
+    });
+  });
+
   it("rejects other URLs", async () => {
     expect(await resolveTiktokRef("https://www.tiktok.com/@user")).toBeNull();
     expect(await resolveTiktokRef("https://example.com/@user/video/1")).toBeNull();

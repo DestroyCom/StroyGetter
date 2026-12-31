@@ -225,6 +225,7 @@
     "quotaNativeCta": "Get the free desktop app: no limits, it downloads from your own connection.",
     "errorMediaPrivate": "This {source} post is private or needs a login, so it can't be downloaded here.",
     "errorMediaUnavailable": "This {source} post is no longer available.",
+    "errorMediaMissingOrBlocked": "This {source} post can't be reached: it was deleted, or {source} is blocking our server. If it still opens in your browser, try the free desktop app: it downloads from your own connection.",
     "errorSourceBlocked": "{source} is blocking our server right now. Try again later, or use the free desktop app: it downloads from your own connection.",
     "errorFetch": "An error occurred while fetching video info.",
     "errorAgeRestricted": "StroyGetter doesn't support private or age-restricted videos yet.",

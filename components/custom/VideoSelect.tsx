@@ -37,6 +37,7 @@ class YoutubeBlockedError extends Error {
 const MEDIA_ERROR_KEYS = {
   MEDIA_PRIVATE: "errorMediaPrivate",
   MEDIA_UNAVAILABLE: "errorMediaUnavailable",
+  MEDIA_MISSING_OR_BLOCKED: "errorMediaMissingOrBlocked",
   SOURCE_BLOCKED: "errorSourceBlocked",
   MEDIA_NO_VIDEO: "errorTwitterNoVideo",
 } as const;
@@ -437,7 +438,7 @@ export const VideoSelect = ({ source }: Props) => {
       } else if (e instanceof SourceError) {
         track("error_displayed", { source, type: "source_error", message: e.code });
         setDownloadError(t(MEDIA_ERROR_KEYS[e.code], { source: SOURCE_NAMES[source] }));
-        setShowNativeCta(e.code === "SOURCE_BLOCKED");
+        setShowNativeCta(e.code === "SOURCE_BLOCKED" || e.code === "MEDIA_MISSING_OR_BLOCKED");
       } else {
         track("error_displayed", { source, type: "download_error", message: t("errorDownload") });
         setDownloadError(t("errorDownload"));

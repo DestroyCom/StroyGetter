@@ -3,10 +3,16 @@
  * the client, which translates them. Raw output never does: it holds the full command line.
  */
 export type MediaErrorCode =
-  "MEDIA_PRIVATE" | "MEDIA_UNAVAILABLE" | "MEDIA_NO_VIDEO" | "SOURCE_BLOCKED";
+  | "MEDIA_PRIVATE"
+  | "MEDIA_UNAVAILABLE"
+  | "MEDIA_MISSING_OR_BLOCKED"
+  | "MEDIA_NO_VIDEO"
+  | "SOURCE_BLOCKED";
 
 const PATTERNS: Array<[RegExp, MediaErrorCode]> = [
-  [/IP address is blocked|HTTP Error 429|Too Many Requests/i, "SOURCE_BLOCKED"],
+  // yt-dlp words TikTok's status 10204 this way, but TikTok also sends it for deleted posts
+  [/IP address is blocked/i, "MEDIA_MISSING_OR_BLOCKED"],
+  [/HTTP Error 429|Too Many Requests/i, "SOURCE_BLOCKED"],
   [
     /do not have permission to view|requiring login|Log in(to| for) |only available for registered users|requires authentication|not authorized to view|age-restricted/i,
     "MEDIA_PRIVATE",
@@ -40,6 +46,7 @@ const STATUS: Record<MediaErrorCode, number> = {
   MEDIA_PRIVATE: 403,
   MEDIA_UNAVAILABLE: 404,
   MEDIA_NO_VIDEO: 404,
+  MEDIA_MISSING_OR_BLOCKED: 404,
   SOURCE_BLOCKED: 503,
 };
 

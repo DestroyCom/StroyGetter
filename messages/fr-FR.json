@@ -225,6 +225,7 @@
     "quotaNativeCta": "Essayez l'app de bureau gratuite : aucune limite, elle télécharge depuis votre propre connexion.",
     "errorMediaPrivate": "Cette publication {source} est privée ou demande une connexion : elle ne peut pas être téléchargée ici.",
     "errorMediaUnavailable": "Cette publication {source} n'est plus disponible.",
+    "errorMediaMissingOrBlocked": "Cette publication {source} est inaccessible : elle a été supprimée, ou {source} bloque notre serveur. Si elle s'ouvre encore dans votre navigateur, essayez l'app de bureau gratuite : elle télécharge depuis votre propre connexion.",
     "errorSourceBlocked": "{source} bloque notre serveur pour le moment. Réessayez plus tard, ou utilisez l'app de bureau gratuite : elle télécharge depuis votre propre connexion.",
     "errorFetch": "Impossible de récupérer les informations de la vidéo.",
     "errorAgeRestricted": "StroyGetter ne supporte pas encore les vidéos privées ou soumises à une restriction d'âge.",

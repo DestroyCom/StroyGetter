@@ -67,4 +67,4 @@ TIKTOK_INFO_TTL_HOURS=24              # How long post info is reused from SQLite
 
 - Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached (that conversion still takes a download slot).
 - Refusals use the same statuses as YouTube, with `{ error: "DOWNLOAD_QUOTA", reason, retryAfterSec }`.
-- Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404), `MEDIA_NO_VIDEO` (404) or `SOURCE_BLOCKED` (503).
+- Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404), `MEDIA_NO_VIDEO` (404, X), `MEDIA_MISSING_OR_BLOCKED` (404, TikTok gives the same answer for a deleted post and a blocked IP) or `SOURCE_BLOCKED` (503).
