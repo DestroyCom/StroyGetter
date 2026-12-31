@@ -33,6 +33,7 @@ const INSTAGRAM_ERROR_KEYS = {
   INSTAGRAM_BUSY: "errorInstagramBusy",
   INSTAGRAM_UNAVAILABLE: "errorInstagramUnavailable",
   INSTAGRAM_UNSUPPORTED: "errorInstagramUnsupported",
+  INSTAGRAM_STORY: "errorInstagramStory",
   INSTAGRAM_FAILED: "errorFetch",
 } as const;
 
@@ -316,6 +317,7 @@ export const VideoSelect = ({ source }: Props) => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isStoryLink, setIsStoryLink] = useState(false);
   const { isDownloading, setIsDownloading } = useDownloadState();
   const [loadProgress, setLoadProgress] = useState(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -346,6 +348,7 @@ export const VideoSelect = ({ source }: Props) => {
   useEffect(() => {
     if (!videoUrl) return;
     setError(null);
+    setIsStoryLink(false);
     setDownloadError(null);
     setShowNativeCta(false);
     setPhotoData(null);
@@ -413,6 +416,7 @@ export const VideoSelect = ({ source }: Props) => {
                             : value.error;
           track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
+          setIsStoryLink(value.error === "INSTAGRAM_STORY");
           setIsLoading(false);
           return;
         }
@@ -648,7 +652,20 @@ export const VideoSelect = ({ source }: Props) => {
   if (error || !videoData) {
     return (
       <div className="mx-auto flex min-h-48 w-full max-w-5xl items-center justify-center rounded-2xl border-2 border-dashed border-stroy-800">
-        <p className="text-center font-bold text-white">ERROR: {error ?? "An error occurred"}</p>
+        {isStoryLink ? (
+          <p className="px-4 text-center font-bold text-white">
+            {error}{" "}
+            <Link
+              href="/app"
+              className="underline underline-offset-2 hover:text-stroy-200"
+              onClick={() => track("story_native_cta_clicked", { source: "instagram" })}
+            >
+              {t("instagramStoryCta")}
+            </Link>
+          </p>
+        ) : (
+          <p className="text-center font-bold text-white">ERROR: {error ?? "An error occurred"}</p>
+        )}
       </div>
     );
   }

@@ -10,7 +10,8 @@ Downloads public Instagram posts without an account, with yt-dlp.
 | Photos | Largest size Instagram provides |
 | Carousels (photos, videos, or both) | Each item on its own |
 | App share links (`/share/reel/…`) | Yes, yt-dlp follows the redirect |
-| Stories, highlights, profiles, sound pages | No: login required, or not a post |
+| Stories | No: login required. The page points to the desktop app, which uses the browser cookies of the user |
+| Highlights, profiles, sound pages | No: login required, or not a post |
 | Private or age-restricted posts | No: login required |
 
 ## How it works

@@ -171,6 +171,13 @@ export function instagram_is_unsupported(url: string): boolean {
   return instagram_host_pattern.test(url.trim()) && !instagram_validate(url);
 }
 
+/** Stories need a logged-in account: only the desktop app can get them. Highlights: nobody. */
+export function instagram_is_story(url: string): boolean {
+  return /^https:\/\/(?:www\.)?instagram\.com\/stories\/(?!highlights(?:[/?#]|$))[\w.]+/.test(
+    url.trim()
+  );
+}
+
 /** One URL per post, without username or tracking params — used as cache key. */
 export function canonicalInstagramUrl(url: string): string {
   const u = url.trim();

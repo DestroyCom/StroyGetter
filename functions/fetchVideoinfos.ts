@@ -2,7 +2,12 @@
 
 import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
-import { detectSource, instagram_is_unsupported, twitch_is_vod } from "@/lib/serverUtils";
+import {
+  detectSource,
+  instagram_is_story,
+  instagram_is_unsupported,
+  twitch_is_vod,
+} from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
 import { isTwitterHost } from "@/lib/twitter";
 import type { VideoData } from "@/lib/types";
@@ -56,6 +61,9 @@ export const getVideoInfos = async (url: string) => {
   }
 
   if (source !== "youtube") {
+    if (instagram_is_story(url)) {
+      return { error: "INSTAGRAM_STORY" };
+    }
     if (instagram_is_unsupported(url)) {
       return { error: "INSTAGRAM_UNSUPPORTED" };
     }
