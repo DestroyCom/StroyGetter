@@ -14,7 +14,8 @@
     "db:deploy": "prisma migrate deploy && prisma generate",
     "test": "vitest run",
     "test:unit": "vitest run __tests__/lib/",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:env": "node scripts/test-env.mjs"
   },
   "dependencies": {
     "@icons-pack/react-simple-icons": "^13.16.0",
