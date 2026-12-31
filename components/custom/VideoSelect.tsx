@@ -16,14 +16,39 @@ import {
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import type { TikTokPhotoData, VideoData, VideoSource } from "@/lib/types";
+import { postItemName } from "@/lib/post-filename";
+import type { InstagramPostData, TikTokPhotoData, VideoData, VideoSource } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { PostSlider } from "./PostSlider";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
 import { TwitchCodecNote } from "./TwitchCodecNote";
 import { VideoLoading } from "./VideoLoading";
 
 const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? "";
+
+/** Error codes with their own message; anything else shows a generic one. */
+const INSTAGRAM_ERROR_KEYS = {
+  INSTAGRAM_BLOCKED: "errorInstagramBlocked",
+  INSTAGRAM_BUSY: "errorInstagramBusy",
+  INSTAGRAM_UNAVAILABLE: "errorInstagramUnavailable",
+  INSTAGRAM_UNSUPPORTED: "errorInstagramUnsupported",
+  INSTAGRAM_FAILED: "errorFetch",
+} as const;
+
+const instagramErrorKey = (code: string) =>
+  code in INSTAGRAM_ERROR_KEYS
+    ? INSTAGRAM_ERROR_KEYS[code as keyof typeof INSTAGRAM_ERROR_KEYS]
+    : null;
+
+const instagramDownloadUrl = (
+  url: string,
+  item: number,
+  format: "mp4" | "mp3",
+  title: string,
+  name: string
+): string =>
+  `/api/download/instagram?${new URLSearchParams({ url, item: `${item}`, format, title, name })}`;
 
 type QuotaReason = "global" | "personal" | "busy";
 
@@ -33,6 +58,9 @@ class YoutubeBlockedError extends Error {
     super("YOUTUBE_BLOCKED");
   }
 }
+
+/** Thrown when the Instagram route answers with an error code. */
+class InstagramDownloadError extends Error {}
 
 /** Failures of the source itself, reported by the TikTok and Twitch routes. */
 const MEDIA_ERROR_KEYS = {
@@ -123,7 +151,8 @@ async function isYoutubeBlockedResponse(res: Response): Promise<boolean> {
 type YoutubeFmt = "mp4" | "mp3" | "wav" | "library-ready";
 type TikTokFmt = "tiktok-watermark" | "tiktok-no-watermark" | "tiktok-audio";
 type TwitchFmt = "twitch-video" | "twitch-audio";
-type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt;
+type InstagramFmt = "instagram-video" | "instagram-audio";
+type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | InstagramFmt;
 
 interface Props {
   source: VideoSource;
@@ -133,6 +162,7 @@ const SOURCE_NAMES: Record<Props["source"], string> = {
   youtube: "YouTube",
   tiktok: "TikTok",
   twitch: "Twitch",
+  instagram: "Instagram",
   soundcloud: "SoundCloud",
 };
 
@@ -190,15 +220,23 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
+  const INSTAGRAM_TABS: { id: InstagramFmt; label: string; sub: string; Icon: typeof Film }[] = [
+    {
+      id: "instagram-video",
+      label: t("formatInstagramVideo"),
+      sub: t("formatInstagramVideoSub"),
+      Icon: Film,
+    },
+    {
+      id: "instagram-audio",
+      label: t("formatInstagramAudio"),
+      sub: t("formatInstagramAudioSub"),
+      Icon: Music,
+    },
+  ];
+
   // SoundCloud is audio only: same outputs as YouTube, minus the video
   const SOUNDCLOUD_TABS = YOUTUBE_TABS.filter((tab) => tab.id !== "mp4");
-
-  const FORMAT_TABS = {
-    youtube: YOUTUBE_TABS,
-    tiktok: TIKTOK_TABS,
-    twitch: TWITCH_TABS,
-    soundcloud: SOUNDCLOUD_TABS,
-  }[source];
 
   const EDU_CARDS =
     source === "tiktok"
@@ -213,17 +251,23 @@ export const VideoSelect = ({ source }: Props) => {
             { title: t("eduCardTwitch2Title"), desc: t("eduCardTwitch2Desc") },
             { title: t("eduCardTwitch3Title"), desc: t("eduCardTwitch3Desc") },
           ]
-        : source === "soundcloud"
+        : source === "instagram"
           ? [
-              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-              { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
-              { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+              { title: t("eduCardInstagram1Title"), desc: t("eduCardInstagram1Desc") },
+              { title: t("eduCardInstagram2Title"), desc: t("eduCardInstagram2Desc") },
+              { title: t("eduCardInstagram3Title"), desc: t("eduCardInstagram3Desc") },
             ]
-          : [
-              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-              { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-              { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-            ];
+          : source === "soundcloud"
+            ? [
+                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                { title: t("eduCardSoundcloud2Title"), desc: t("eduCardSoundcloud2Desc") },
+                { title: t("eduCardSoundcloud3Title"), desc: t("eduCardSoundcloud3Desc") },
+              ]
+            : [
+                { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+                { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+                { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+              ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
   const requestedFmt = (source === "soundcloud" ? SOUNDCLOUD_TABS : YOUTUBE_TABS).find(
@@ -234,7 +278,9 @@ export const VideoSelect = ({ source }: Props) => {
       ? "tiktok-no-watermark"
       : source === "twitch"
         ? "twitch-video"
-        : (requestedFmt ?? "library-ready");
+        : source === "instagram"
+          ? "instagram-video"
+          : (requestedFmt ?? "library-ready");
 
   const [videoData, setVideoData] = useState<VideoData["video_details"] | null>(null);
   const [formats, setFormats] = useState<VideoData["format"] | null>(null);
@@ -248,6 +294,21 @@ export const VideoSelect = ({ source }: Props) => {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showNativeCta, setShowNativeCta] = useState(false);
   const [photoData, setPhotoData] = useState<TikTokPhotoData | null>(null);
+  const [instagramPost, setInstagramPost] = useState<InstagramPostData | null>(null);
+
+  const FORMAT_TABS =
+    source === "tiktok"
+      ? TIKTOK_TABS
+      : source === "twitch"
+        ? TWITCH_TABS
+        : source === "instagram"
+          ? // Silent videos have no audio track to extract
+            INSTAGRAM_TABS.filter(
+              (tab) => tab.id !== "instagram-audio" || instagramPost?.items[0].hasAudio
+            )
+          : source === "soundcloud"
+            ? SOUNDCLOUD_TABS
+            : YOUTUBE_TABS;
 
   useEffect(() => {
     if (!videoUrl) router.push("/");
@@ -259,6 +320,7 @@ export const VideoSelect = ({ source }: Props) => {
     setDownloadError(null);
     setShowNativeCta(false);
     setPhotoData(null);
+    setInstagramPost(null);
     setIsLoading(true);
     setFmt(defaultFmt);
 
@@ -277,10 +339,31 @@ export const VideoSelect = ({ source }: Props) => {
           });
           return;
         }
+        if ("type" in value && value.type === "instagram") {
+          setInstagramPost(value);
+          // A single video uses the format picker below, everything else the slider
+          setVideoData({
+            ...value.video_details,
+            description: "",
+            // Instagram often leaves it out: an empty string hides the badge
+            duration: value.items[0].duration ? String(Math.round(value.items[0].duration)) : "",
+          });
+          setIsLoading(false);
+          track("video_loaded", {
+            source,
+            title: value.video_details.title,
+            author: value.video_details.author,
+            duration_s: value.items[0].duration,
+            format_count: value.items.length,
+          });
+          return;
+        }
         if (value.error) {
+          const instagramKey = instagramErrorKey(value.error);
           const soundcloudKey = soundcloudErrorKey(value.error);
-          const errorMessage =
-            value.error === "AGE_RESTRICTED"
+          const errorMessage = instagramKey
+            ? t(instagramKey)
+            : value.error === "AGE_RESTRICTED"
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
@@ -344,6 +427,13 @@ export const VideoSelect = ({ source }: Props) => {
     setFmt(next);
   };
 
+  const quotaMessage = (reason: QuotaReason): string => {
+    const values = { source: SOURCE_NAMES[source] };
+    if (reason === "personal") return t("errorQuotaPersonal", values);
+    if (reason === "global") return t("errorQuotaGlobal", values);
+    return t("errorQuotaBusy", values);
+  };
+
   const handleDownload = async () => {
     if (!videoUrl || !videoData) return;
     setDownloadError(null);
@@ -389,6 +479,14 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitch-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
       else if (fmt === "twitch-audio")
         apiUrl = `/api/download/twitch-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
+      else if (fmt === "instagram-video" || fmt === "instagram-audio")
+        apiUrl = instagramDownloadUrl(
+          videoUrl,
+          1,
+          fmt === "instagram-audio" ? "mp3" : "mp4",
+          videoData.title,
+          instagramPost?.fileName ?? videoData.title
+        );
       else
         apiUrl = `/api/download/tiktok-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
 
@@ -403,8 +501,13 @@ export const VideoSelect = ({ source }: Props) => {
         if (soundcloudCode) throw new SoundcloudRefusedError(soundcloudCode);
         const mediaError = await readMediaErrorCode(res.clone());
         if (mediaError) throw new SourceError(mediaError);
-        const quotaReason = await readQuotaReason(res);
-        throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
+        const quotaReason = await readQuotaReason(res.clone());
+        if (quotaReason) throw new QuotaError(quotaReason);
+        if (source === "instagram") {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new InstagramDownloadError(body?.error ?? "Download failed");
+        }
+        throw new Error("Download failed");
       }
       const { downloadUrl } = (await res.json()) as { downloadUrl?: string };
       if (!downloadUrl) throw new Error("Download failed");
@@ -439,15 +542,15 @@ export const VideoSelect = ({ source }: Props) => {
         source,
       });
       if (e instanceof QuotaError) {
-        const message =
-          e.reason === "personal"
-            ? t("errorQuotaPersonal", { source: SOURCE_NAMES[source] })
-            : e.reason === "global"
-              ? t("errorQuotaGlobal", { source: SOURCE_NAMES[source] })
-              : t("errorQuotaBusy", { source: SOURCE_NAMES[source] });
+        const message = quotaMessage(e.reason);
         track("error_displayed", { source, type: "quota_error", message: e.reason });
         setDownloadError(message);
         setShowNativeCta(true);
+      } else if (e instanceof InstagramDownloadError) {
+        const key = instagramErrorKey(e.message);
+        track("error_displayed", { source, type: "instagram_error", message: e.message });
+        setDownloadError(key ? t(key) : t("errorDownload"));
+        setShowNativeCta(e.message === "INSTAGRAM_BLOCKED" || e.message === "INSTAGRAM_BUSY");
       } else if (e instanceof YoutubeBlockedError) {
         track("error_displayed", { source, type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
@@ -469,6 +572,42 @@ export const VideoSelect = ({ source }: Props) => {
 
   if (isLoading) return <VideoLoading />;
   if (photoData) return <TikTokPhotoSlider data={photoData} />;
+  if (
+    instagramPost &&
+    videoUrl &&
+    (instagramPost.items.length > 1 || instagramPost.items[0].kind === "photo")
+  ) {
+    const { title, author } = instagramPost.video_details;
+    return (
+      <PostSlider
+        source="instagram"
+        title={title}
+        author={author}
+        items={instagramPost.items.map((item) => {
+          const fileName = postItemName(
+            instagramPost.fileName,
+            item.index,
+            instagramPost.items.length
+          );
+          return {
+            kind: item.kind,
+            fileName,
+            previewUrl: item.previewUrl,
+            downloadUrl:
+              item.kind === "video"
+                ? `${instagramDownloadUrl(videoUrl, item.index, "mp4", title, fileName)}&prepare=1`
+                : item.imageUrl,
+          };
+        })}
+        errorText={(code) => {
+          const quotaReason = code.match(/^DOWNLOAD_QUOTA:(personal|global|busy)$/)?.[1];
+          if (quotaReason) return quotaMessage(quotaReason as QuotaReason);
+          const key = instagramErrorKey(code);
+          return key ? t(key) : null;
+        }}
+      />
+    );
+  }
 
   if (error || !videoData) {
     return (

@@ -5,6 +5,7 @@ const { siteConfig } = vi.hoisted(() => ({
     enableYoutube: true,
     enableTiktok: true,
     enableTwitch: true,
+    enableInstagram: true,
     enableSoundcloud: true,
   },
 }));
@@ -50,6 +51,7 @@ describe("resolveVideoUrl", () => {
     ["enableYoutube", "some song", "YOUTUBE_DISABLED"],
     ["enableTiktok", "https://www.tiktok.com/@user/video/123", "TIKTOK_DISABLED"],
     ["enableTwitch", "https://clips.twitch.tv/Slug", "TWITCH_DISABLED"],
+    ["enableInstagram", "https://www.instagram.com/p/Chbr6XRJPHH/", "INSTAGRAM_DISABLED"],
     ["enableSoundcloud", "https://soundcloud.com/a/b", "SOUNDCLOUD_DISABLED"],
   ] as const)("%s=false: %s returns %s", async (flag, query, error) => {
     siteConfig[flag] = false;

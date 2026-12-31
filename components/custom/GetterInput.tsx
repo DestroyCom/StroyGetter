@@ -15,11 +15,14 @@ type DisabledMessages = {
   youtube?: DisabledMessage;
   tiktok?: DisabledMessage;
   twitch?: DisabledMessage;
+  instagram?: DisabledMessage;
   soundcloud?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
-  ["youtube.com", "youtu.be", "tiktok.com", "soundcloud.com"].some((host) => v.includes(host));
+  ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "soundcloud.com"].some((host) =>
+    v.includes(host)
+  );
 
 /** Dark box: red text straight on the blue page background is unreadable. */
 const ERROR_BOX =
@@ -45,6 +48,7 @@ export const GetterInput = ({
     "/youtube-to-wav",
     "/tiktok",
     "/twitch",
+    "/instagram",
     "/soundcloud",
     "/",
   ].includes(pathname)
@@ -83,6 +87,8 @@ export const GetterInput = ({
         return disabledMessages?.tiktok ?? disabled;
       case "TWITCH_DISABLED":
         return disabledMessages?.twitch ?? disabled;
+      case "INSTAGRAM_DISABLED":
+        return disabledMessages?.instagram ?? disabled;
       case "SOUNDCLOUD_DISABLED":
         return disabledMessages?.soundcloud ?? disabled;
       default:

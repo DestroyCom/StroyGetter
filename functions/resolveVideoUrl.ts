@@ -1,7 +1,7 @@
 "use server";
 
 import { getInnertube } from "@/lib/innertube";
-import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { detectSource, instagram_is_unsupported, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
 import { isSoundcloudUrl, normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 
@@ -12,6 +12,7 @@ export type ResolveErrorCode =
   | "TIKTOK_DISABLED"
   | "TWITCH_DISABLED"
   | "TWITCH_VOD_DISABLED"
+  | "INSTAGRAM_DISABLED"
   | "SOUNDCLOUD_DISABLED"
   | "SOUNDCLOUD_NOT_TRACK";
 
@@ -20,7 +21,7 @@ type ResolveResult = { url: string } | { error: ResolveErrorCode };
 /**
  * Resolves a raw user input to a canonical video URL.
  * - Valid YouTube URL → returned as-is
- * - Valid TikTok URL  → returned as-is
+ * - Valid TikTok / Twitch / Instagram URL → returned as-is
  * - SoundCloud track  → canonical track URL (playlists and profiles are refused)
  * - Anything else    → treated as a YouTube search query via innertube
  *
@@ -44,6 +45,13 @@ export const resolveVideoUrl = async (query: string): Promise<ResolveResult> => 
     if (!siteConfig.enableTwitch) return { error: "TWITCH_DISABLED" };
     return { url: trimmed };
   }
+
+  if (source === "instagram") {
+    if (!siteConfig.enableInstagram) return { error: "INSTAGRAM_DISABLED" };
+    return { url: trimmed };
+  }
+  // Profiles, stories…: /fetch explains why, instead of a YouTube search for the URL
+  if (instagram_is_unsupported(trimmed)) return { url: trimmed };
 
   if (isSoundcloudUrl(trimmed)) {
     if (!siteConfig.enableSoundcloud) return { error: "SOUNDCLOUD_DISABLED" };
