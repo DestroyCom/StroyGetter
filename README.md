@@ -71,8 +71,9 @@ pnpm dev                      # starts on http://localhost:3000
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | — | **Required.** SQLite path, e.g. `file:./database/dev.db` |
-| `CLEANUP_INTERVAL` | `7` (prod) / `1` (dev) | Days before cached files expire |
-| `CRON` | `0 0 * * *` (prod) / `*/1 * * * *` (dev) | Cleanup cron schedule |
+| `CLEANUP_INTERVAL` | `1` | Days before cached files expire |
+| `LINK_RETENTION_HOURS` | `24` | Hours before the link and title of a video with no cached file are deleted. `0` = never. |
+| `CRON` | `0 * * * *` (prod) / `*/1 * * * *` (dev) | Cleanup cron schedule |
 | `MAX_FILESIZE` | `8G` | Max size per downloaded stream passed to yt-dlp (`--max-filesize`). Prevents disk exhaustion from oversized videos. |
 | `SITE_URL` | `https://stroygetter.fr` | Canonical base URL — used in sitemap, robots.txt, OpenGraph and JSON-LD |
 | `GOOGLE_SITE_VERIFICATION` | — | Google Search Console verification token |

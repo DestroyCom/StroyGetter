@@ -4,8 +4,9 @@ All vars are **server-only runtime** — no `NEXT_PUBLIC_*`. Configure in docker
 
 ```env
 DATABASE_URL=file:./database/dev.db   # SQLite path (required)
-CLEANUP_INTERVAL=7                    # Days before file expiry (default: 7 prod, 1 dev). Also the age after which cached/ files with no DB row are deleted; source/ leftovers go after 1 h.
-CRON=0 0 * * *                        # Cleanup schedule (default: daily prod, every min dev)
+CLEANUP_INTERVAL=1                    # Days before file expiry (default: 1). Also the age after which cached/ files with no DB row are deleted; source/ leftovers go after 1 h.
+LINK_RETENTION_HOURS=24               # Hours before the link and title of a video are deleted from the database, once it has no cached file and no recent info (default: 24, 0 = never).
+CRON=0 * * * *                        # Cleanup schedule (default: hourly prod, every min dev). What expires is deleted at the next run.
 MAX_FILESIZE=8G                       # Max size per yt-dlp stream (default: 8G). Passed as --max-filesize to yt-dlp.
 COOKIES_PATH=/run/secrets/cookies.txt # Optional. Netscape-format cookies file for age-restricted videos. Mount via Docker secret/volume.
 BGUTIL_BASE_URL=http://bgutil:4416   # Optional. bgutil PO token provider server (YouTube). See docs/youtube-unblock.md.
