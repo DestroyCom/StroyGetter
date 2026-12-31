@@ -10,6 +10,7 @@
  * volumes: it never touches the current checkout, nor a `stroygetter` container.
  */
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,7 +55,10 @@ const envsRoot = path.join(path.dirname(repo), `${path.basename(repo)}-test-envs
 function getEnv(target) {
   if (!target || !/^\w[\w./-]*$/.test(target)) fail(USAGE);
   const isPr = /^\d+$/.test(target);
-  const name = isPr ? `pr-${target}` : target.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  // The hash tells apart branches with the same slug (feat/a, feat-a)
+  const slug = target.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const hash = crypto.createHash("sha256").update(target).digest("hex").slice(0, 6);
+  const name = isPr ? `pr-${target}` : `branch-${slug}-${hash}`;
   const port = BASE_PORT + (isPr ? Number(target) % 50000 : 0);
   return {
     name,
@@ -135,7 +139,7 @@ function report(env) {
   const problems = problemLines(logs);
   const variables = fs.readFileSync(path.join(env.dir, ".env"), "utf8").trim();
   const now = new Date();
-  const stamp = now.toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, "-");
   const file = path.join(envsRoot, "reports", `web-${env.name}-${stamp}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
@@ -157,7 +161,8 @@ function report(env) {
 \`\`\`\`text
 ${problems.join("\n") || "None"}
 \`\`\`\`
-`
+`,
+    { flag: "wx" } // never replace a report already filled in
   );
   console.log(file);
 }
@@ -174,8 +179,8 @@ function list() {
   const envs = dirs.filter((dir) => fs.existsSync(path.join(envsRoot, dir, COMPOSE_FILE)));
   if (envs.length === 0) return console.log("No test environment");
   for (const dir of envs) {
-    const { url } = getEnv(dir.replace(/^pr-(?=\d+$)/, ""));
-    console.log(`${dir}  ${url}`);
+    const pr = /^pr-(\d+)$/.exec(dir)?.[1];
+    console.log(`${dir}  ${getEnv(pr ?? "branch").url}`);
   }
 }
 
