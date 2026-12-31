@@ -5,10 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useDownloadState } from "@/components/custom/FetchPageShell";
-import { resolveVideoUrl } from "@/functions/resolveVideoUrl";
+import { type ResolveErrorCode, resolveVideoUrl } from "@/functions/resolveVideoUrl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import { isSoundcloudUrl, normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
 
 type DisabledMessage = { text: string; href?: string };
 
@@ -65,33 +64,32 @@ export const GetterInput = ({
     if (videoUrl) setUrl(videoUrl);
   }, [videoUrl]);
 
-  const resolveDisabledError = (msg: string): DisabledMessage => {
-    if (msg === "TWITCH_VOD_DISABLED") return { text: t("errorTwitchVodDisabled") };
-    if (msg === "YOUTUBE_DISABLED" && disabledMessages?.youtube) return disabledMessages.youtube;
-    if (msg === "TIKTOK_DISABLED" && disabledMessages?.tiktok) return disabledMessages.tiktok;
-    if (msg === "TWITCH_DISABLED" && disabledMessages?.twitch) return disabledMessages.twitch;
-    if (msg === "SOUNDCLOUD_DISABLED" && disabledMessages?.soundcloud)
-      return disabledMessages.soundcloud;
-    if (
-      ["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED", "SOUNDCLOUD_DISABLED"].includes(
-        msg
-      )
-    )
-      return { text: t("errorPlatformDisabled") };
-    return { text: t("errorNotFound") };
+  const messageFor = (code?: ResolveErrorCode): DisabledMessage => {
+    const disabled = { text: t("errorPlatformDisabled") };
+    switch (code) {
+      case "EMPTY_QUERY":
+        return { text: t("errorEmpty") };
+      case "TWITCH_VOD_DISABLED":
+        return { text: t("errorTwitchVodDisabled") };
+      case "SOUNDCLOUD_NOT_TRACK":
+        return { text: t("errorSoundcloudNotTrack") };
+      case "YOUTUBE_DISABLED":
+        return disabledMessages?.youtube ?? disabled;
+      case "TIKTOK_DISABLED":
+        return disabledMessages?.tiktok ?? disabled;
+      case "TWITCH_DISABLED":
+        return disabledMessages?.twitch ?? disabled;
+      case "SOUNDCLOUD_DISABLED":
+        return disabledMessages?.soundcloud ?? disabled;
+      default:
+        return { text: t("errorNotFound") };
+    }
   };
 
   const submitUrl = async (value: string, source: "typed" | "pasted" = "typed") => {
     // e.g. pasting an empty clipboard: nothing to resolve, don't call the server
     if (!value.trim()) {
       setError({ text: t("errorEmpty") });
-      return;
-    }
-    // Checked here too: in production, Next.js hides the message of errors thrown by
-    // server actions, so SOUNDCLOUD_NOT_TRACK would show up as "no video found".
-    if (isSoundcloudUrl(value) && !normalizeSoundcloudTrackUrl(value)) {
-      track("search_error", { query: value, error_type: "SOUNDCLOUD_NOT_TRACK" });
-      setError({ text: t("errorSoundcloudNotTrack") });
       return;
     }
     setError(null);
@@ -102,18 +100,22 @@ export const GetterInput = ({
       source,
       ...(landingPage && { landing_page: landingPage }),
     });
+    const fail = (errorType: string, code?: ResolveErrorCode) => {
+      track("search_error", { query: value, error_type: errorType });
+      setError(messageFor(code));
+      setIsLoading(false);
+    };
     try {
-      const resolvedUrl = await resolveVideoUrl(value);
+      const result = await resolveVideoUrl(value);
+      if ("error" in result) {
+        fail(result.error, result.error);
+        return;
+      }
       router.push(
-        `/fetch?videoUrl=${resolvedUrl}${defaultFormat ? `&format=${defaultFormat}` : ""}`
+        `/fetch?videoUrl=${result.url}${defaultFormat ? `&format=${defaultFormat}` : ""}`
       );
     } catch (err) {
-      track("search_error", {
-        query: value,
-        error_type: err instanceof Error ? err.message : "unknown",
-      });
-      setError(resolveDisabledError(err instanceof Error ? err.message : ""));
-      setIsLoading(false);
+      fail(err instanceof Error ? err.message : "unknown");
     }
   };
 
