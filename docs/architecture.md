@@ -10,23 +10,31 @@ app/
     legal/            # DMCA, privacy, ToS pages
     updates/page.tsx  # Changelog
     how-to-download-*/  # Guides. YouTube: copy in the page (English only). Other platforms: lib/guides + GuideArticle, all locales
-    youtube-to-mp3/, youtube-to-wav/, twitch/, library-ready/, app/  # Landing pages
+    youtube-to-mp3/, youtube-to-wav/, twitch/, soundcloud/, library-ready/, app/  # Landing pages
   api/
     download/video/            # YouTube MP4 (download + merge + cache)
     download/audio/            # YouTube MP3 / WAV (streamed)
     download/audio-library-ready/  # Tagged MP3 (cover, ID3, synced lyrics)
     download/tiktok-{video,audio,image}/  # TikTok (image = CDN stream-through proxy)
     download/twitch-{video,audio}/        # Twitch clips
+    download/soundcloud/       # SoundCloud tracks: ?format=mp3|wav|library-ready
     health/                    # Health check
 components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
-functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, getYoutubeUrl, resolveVideoUrl
+functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchSoundcloudInfos, getYoutubeUrl, resolveVideoUrl
 lib/
   serverUtils.ts      # initializeConf, selectYtDlpPath, sanitizeFilename, yt_validate
-  video-download.ts   # Core download orchestration
+  video-download.ts   # YouTube download + merge
+  media-route.ts      # GET handler shared by the TikTok / Twitch download routes
+  media-ref.ts        # Pasted link → post ID and cache key (follows TikTok short links)
+  media-info.ts       # TikTok / Twitch metadata cache (memory → SQLite → yt-dlp)
+  media-download.ts   # TikTok / Twitch file cache, shared in-flight downloads, yt-dlp + ffmpeg
+  media-limits.ts     # Per-source queue and quotas (download-gate.ts, shared with YouTube)
+  media-errors.ts     # yt-dlp output → error codes the UI translates
   route-utils.ts      # Shared route helpers (streaming, headers)
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection
   ytdlp-cookies.ts    # Cookie file injection
+  soundcloud-{url,info,download}.ts  # SoundCloud: URL parsing, track info, download + conversion
   server-conf.ts      # Runtime config (env var parsing)
   metadata/, lyrics/  # Library Ready: YouTube Music metadata, LRClib / lyrics.ovh lyrics
   guides/             # Copy of the platform guides, one file per platform, every locale

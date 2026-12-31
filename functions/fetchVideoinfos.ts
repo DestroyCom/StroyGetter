@@ -3,16 +3,31 @@
 import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { siteConfig } from "@/lib/site-config";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
+import { getSoundcloudInfos } from "./fetchSoundcloudInfos";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
 
 const log = logger.child({ module: "fetch-video-infos" });
 
+const SOURCE_ENABLED: Record<string, boolean> = {
+  youtube: siteConfig.enableYoutube,
+  tiktok: siteConfig.enableTiktok,
+  twitch: siteConfig.enableTwitch,
+  soundcloud: siteConfig.enableSoundcloud,
+};
+
 export const getVideoInfos = async (url: string) => {
   const source = detectSource(url);
+
+  // The search box refuses these links already, but /fetch?videoUrl=… can be opened directly
+  if (source && SOURCE_ENABLED[source] === false) {
+    log.warn({ url, source }, "Source disabled");
+    return { error: "SOURCE_DISABLED" };
+  }
 
   if (source === "tiktok") {
     return getTikTokInfos(url);
@@ -20,6 +35,10 @@ export const getVideoInfos = async (url: string) => {
 
   if (source === "twitch") {
     return getTwitchInfos(url);
+  }
+
+  if (source === "soundcloud") {
+    return getSoundcloudInfos(url);
   }
 
   if (source !== "youtube") {

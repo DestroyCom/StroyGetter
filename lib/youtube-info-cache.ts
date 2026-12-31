@@ -39,7 +39,9 @@ export class TtlCache<T> {
   constructor(
     private readonly ttlMs: number,
     private readonly maxEntries: number,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    /** When a loaded value stops being usable, if that can be before the TTL. */
+    private readonly validUntil: (value: T) => number = () => Infinity
   ) {}
 
   /**
@@ -57,8 +59,9 @@ export class TtlCache<T> {
     const entry: Entry<T> = { expiresAt: t + this.ttlMs, value, settled: false };
     this.store.set(key, entry);
     value.then(
-      () => {
+      (loaded) => {
         entry.settled = true;
+        entry.expiresAt = Math.min(entry.expiresAt, this.validUntil(loaded));
       },
       () => {
         entry.settled = true;

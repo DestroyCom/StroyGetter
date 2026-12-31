@@ -49,8 +49,8 @@ export const updates: UpdateEntry[] = [
         body: "Paste the link of a public post, from x.com or twitter.com, and choose a resolution or the sound only. If a post contains several videos, open the one you want on X and copy its own link. GIFs are saved as MP4 files, because that is how X stores them. Photos, Spaces and live broadcasts are not supported.",
       },
       {
-        heading: "TikTok and Twitch: less waiting, clearer errors",
-        body: "A TikTok or Twitch file that was prepared recently is now served again right away, whichever form of the link you paste, and an MP3 no longer needs a second download when its video is already there. When a post is private, deleted or out of reach, the page now says so in plain words. We also added a note for recent Twitch clips: many of them use H.265, a format some Windows PCs and browsers can't play. VLC, which is free, opens them.",
+        heading: "TikTok and Twitch: a lighter engine, clearer errors",
+        body: "We reworked the way StroyGetter talks to TikTok and Twitch, so a download now takes fewer requests for the same result. When a post is private, deleted or out of reach, the page says so in plain words. We also added a note for recent Twitch clips: many of them use H.265, a format some Windows PCs and browsers can't play. VLC, which is free, opens them.",
       },
       {
         heading: "A page and a guide for every platform",

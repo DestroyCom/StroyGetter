@@ -3,35 +3,59 @@
 import { getInnertube } from "@/lib/innertube";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
+import { isSoundcloudUrl, normalizeSoundcloudTrackUrl } from "@/lib/soundcloud-url";
+
+export type ResolveErrorCode =
+  | "EMPTY_QUERY"
+  | "NOT_FOUND"
+  | "YOUTUBE_DISABLED"
+  | "TIKTOK_DISABLED"
+  | "TWITCH_DISABLED"
+  | "TWITCH_VOD_DISABLED"
+  | "SOUNDCLOUD_DISABLED"
+  | "SOUNDCLOUD_NOT_TRACK";
+
+type ResolveResult = { url: string } | { error: ResolveErrorCode };
 
 /**
  * Resolves a raw user input to a canonical video URL.
  * - Valid YouTube URL → returned as-is
  * - Valid TikTok URL  → returned as-is
+ * - SoundCloud track  → canonical track URL (playlists and profiles are refused)
  * - Anything else    → treated as a YouTube search query via innertube
+ *
+ * Expected failures are returned, not thrown: in production, Next.js replaces the message
+ * of errors thrown by server actions, so the client could not tell them apart.
  */
-export const resolveVideoUrl = async (query: string): Promise<string> => {
+export const resolveVideoUrl = async (query: string): Promise<ResolveResult> => {
   const trimmed = query.trim();
-  if (!trimmed) throw new Error("EMPTY_QUERY");
+  if (!trimmed) return { error: "EMPTY_QUERY" };
 
   const source = detectSource(trimmed);
   if (source === "youtube") {
-    if (!siteConfig.enableYoutube) throw new Error("YOUTUBE_DISABLED");
-    return trimmed;
+    if (!siteConfig.enableYoutube) return { error: "YOUTUBE_DISABLED" };
+    return { url: trimmed };
   }
   if (source === "tiktok") {
-    if (!siteConfig.enableTiktok) throw new Error("TIKTOK_DISABLED");
-    return trimmed;
+    if (!siteConfig.enableTiktok) return { error: "TIKTOK_DISABLED" };
+    return { url: trimmed };
   }
   if (source === "twitch") {
-    if (!siteConfig.enableTwitch) throw new Error("TWITCH_DISABLED");
-    return trimmed;
+    if (!siteConfig.enableTwitch) return { error: "TWITCH_DISABLED" };
+    return { url: trimmed };
   }
 
-  if (twitch_is_vod(trimmed)) throw new Error("TWITCH_VOD_DISABLED");
+  if (isSoundcloudUrl(trimmed)) {
+    if (!siteConfig.enableSoundcloud) return { error: "SOUNDCLOUD_DISABLED" };
+    const trackUrl = normalizeSoundcloudTrackUrl(trimmed);
+    if (!trackUrl) return { error: "SOUNDCLOUD_NOT_TRACK" };
+    return { url: trackUrl };
+  }
+
+  if (twitch_is_vod(trimmed)) return { error: "TWITCH_VOD_DISABLED" };
 
   // Fall back to YouTube search
-  if (!siteConfig.enableYoutube) throw new Error("YOUTUBE_DISABLED");
+  if (!siteConfig.enableYoutube) return { error: "YOUTUBE_DISABLED" };
 
   const innertube = await getInnertube();
   const results = await innertube.search(trimmed, { type: "video" });
@@ -39,8 +63,8 @@ export const resolveVideoUrl = async (query: string): Promise<string> => {
   const firstVideo = results.results?.find((r) => r.type === "Video") as { id: string } | undefined;
 
   if (!firstVideo?.id) {
-    throw new Error("No video found");
+    return { error: "NOT_FOUND" };
   }
 
-  return `https://www.youtube.com/watch?v=${firstVideo.id}`;
+  return { url: `https://www.youtube.com/watch?v=${firstVideo.id}` };
 };

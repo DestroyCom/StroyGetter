@@ -111,7 +111,7 @@ export default async function HowToDownloadYouTube({
             {
               "@type": "HowToStep",
               name: "Download to your device",
-              text: "Click the Download button. The file streams directly to your browser — nothing is stored on our servers.",
+              text: "Click the Download button. The file streams directly to your browser. It may stay on our servers for a few days, then it is deleted automatically.",
             },
           ],
         }}
@@ -267,9 +267,9 @@ export default async function HowToDownloadYouTube({
             </h2>
             <p>
               Click the Download button. The file is streamed directly from our converter to your
-              browser — nothing is stored on our servers. An MP3 usually finishes in 6–10 seconds;
-              an MP4 in 8–15 seconds; Library Ready takes about 20–30 seconds because of the
-              metadata lookup.
+              browser. It may stay on our servers for a few days, then it is deleted automatically.
+              An MP3 usually finishes in 6–10 seconds; an MP4 in 8–15 seconds; Library Ready takes
+              about 20–30 seconds because of the metadata lookup.
             </p>
 
             <h2 className="mt-12 text-2xl font-bold tracking-tight">Is this legal?</h2>
