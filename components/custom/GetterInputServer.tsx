@@ -15,6 +15,12 @@ export function GetterInputServer({ defaultFormat }: { defaultFormat?: string } 
     twitch: siteConfig.twitchDisabledMessage
       ? { text: siteConfig.twitchDisabledMessage, href: siteConfig.twitchDisabledHref || undefined }
       : undefined,
+    instagram: siteConfig.instagramDisabledMessage
+      ? {
+          text: siteConfig.instagramDisabledMessage,
+          href: siteConfig.instagramDisabledHref || undefined,
+        }
+      : undefined,
     soundcloud: siteConfig.soundcloudDisabledMessage
       ? {
           text: siteConfig.soundcloudDisabledMessage,

@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 import { getGalleryDlBinaryPath } from "@/lib/gallery-dl-binary";
 import { logger } from "@/lib/logger";
 import { classifyMediaError } from "@/lib/media-errors";
+import { resolveTiktokRef } from "@/lib/media-ref";
+import { tiktokFilename } from "@/lib/tiktok-filename";
 import type { TikTokPhotoData } from "@/lib/types";
 import { TtlCache } from "@/lib/youtube-info-cache";
 
@@ -135,15 +137,19 @@ async function fetchPhotoInfos(url: string): Promise<TikTokPhotoData | { error: 
     "TikTok photo post fetched successfully"
   );
 
+  const title = (data.desc as string | undefined) ?? "";
+  const username = data.author?.uniqueId as string | undefined;
+  const ref = await resolveTiktokRef(url);
+
   return {
     type: "photo",
+    fileName: ref
+      ? tiktokFilename({ ...ref, handle: ref.handle ?? (username ? `@${username}` : null) }, title)
+      : "TikTok",
     images,
     video_details: {
-      title: (data.desc as string | undefined) ?? "",
-      author:
-        (data.author?.nickname as string | undefined) ??
-        (data.author?.uniqueId as string | undefined) ??
-        "",
+      title,
+      author: (data.author?.nickname as string | undefined) ?? username ?? "",
       thumbnail,
     },
   };

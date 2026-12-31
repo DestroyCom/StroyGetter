@@ -1,4 +1,4 @@
-export type VideoSource = "youtube" | "tiktok" | "twitch" | "soundcloud";
+export type VideoSource = "youtube" | "tiktok" | "twitch" | "instagram" | "soundcloud";
 
 export interface FormatData {
   itag: number;
@@ -34,6 +34,30 @@ export const TWITCH_ITAG = {
 
 export type TwitchItag = (typeof TWITCH_ITAG)[keyof typeof TWITCH_ITAG];
 
+export interface InstagramItem {
+  /** 1-based position in the post (carousels). */
+  index: number;
+  kind: "photo" | "video";
+  /** Full-size image, through our signed proxy. For videos: the cover. */
+  imageUrl: string;
+  previewUrl: string;
+  /** Seconds, 0 for photos and when Instagram does not give it. */
+  duration: number;
+  hasAudio: boolean;
+}
+
+export interface InstagramPostData {
+  type: "instagram";
+  /** "@handle-title-id", without extension. */
+  fileName: string;
+  items: InstagramItem[];
+  video_details: {
+    title: string;
+    author: string;
+    thumbnail: string;
+  };
+}
+
 export interface TikTokPhotoImage {
   url: string;
   width: number;
@@ -42,6 +66,8 @@ export interface TikTokPhotoImage {
 
 export interface TikTokPhotoData {
   type: "photo";
+  /** "@handle-title-id", without extension. */
+  fileName: string;
   images: TikTokPhotoImage[];
   video_details: {
     title: string;

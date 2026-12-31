@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalInstagramUrl,
   detectSource,
+  instagram_is_unsupported,
+  instagram_validate,
   sanitizeDownloadTitle,
   sanitizeFilename,
   tiktok_validate,
@@ -184,5 +187,52 @@ describe("sanitizeDownloadTitle", () => {
   });
   it("caps output at 80 characters", () => {
     expect(sanitizeDownloadTitle("a".repeat(100))).toHaveLength(80);
+  });
+});
+
+describe("instagram URLs", () => {
+  it.each([
+    "https://www.instagram.com/p/Chunk8-jurw/",
+    "https://instagram.com/reel/Chunk8-jurw",
+    "https://www.instagram.com/reels/Chunk8-jurw/?igsh=abc",
+    "https://www.instagram.com/tv/BkfuX9UB-eK/",
+    "https://www.instagram.com/some.user_1/reel/CWqAgUZgCku/",
+    "https://www.instagram.com/share/reel/BAabc_123",
+  ])("accepts %s", (url) => {
+    expect(instagram_validate(url)).toBe("post");
+    expect(detectSource(url)).toBe("instagram");
+    expect(instagram_is_unsupported(url)).toBe(false);
+  });
+
+  it.each([
+    "https://www.instagram.com/nasa/",
+    "https://www.instagram.com/stories/nasa/123456/",
+    "https://www.instagram.com/reels/audio/1234567/",
+  ])("flags %s as unsupported", (url) => {
+    expect(instagram_validate(url)).toBe(false);
+    expect(instagram_is_unsupported(url)).toBe(true);
+    expect(detectSource(url)).toBeNull();
+  });
+
+  it("rejects look-alike hosts", () => {
+    for (const url of [
+      "https://instagram.com.evil.com/p/abc/",
+      "https://evil.com/instagram.com/p/abc/",
+      "http://www.instagram.com/p/abc/",
+    ]) {
+      expect(instagram_validate(url)).toBe(false);
+      expect(instagram_is_unsupported(url)).toBe(false);
+    }
+  });
+
+  it("gives one canonical URL per post", () => {
+    const expected = "https://www.instagram.com/p/Chunk8-jurw/";
+    expect(canonicalInstagramUrl("https://instagram.com/nasa/reel/Chunk8-jurw?igsh=x")).toBe(
+      expected
+    );
+    expect(canonicalInstagramUrl("https://www.instagram.com/p/Chunk8-jurw/#a")).toBe(expected);
+    expect(canonicalInstagramUrl("https://www.instagram.com/share/reel/BAabc?x=1")).toBe(
+      "https://www.instagram.com/share/reel/BAabc"
+    );
   });
 });

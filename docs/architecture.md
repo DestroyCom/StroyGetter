@@ -9,17 +9,19 @@ app/
     youtube/page.tsx  # YouTube-specific landing
     legal/            # DMCA, privacy, ToS pages
     updates/page.tsx  # Changelog
-    youtube-to-mp3/, youtube-to-wav/, twitch/, soundcloud/, library-ready/, app/  # Landing pages
+    youtube-to-mp3/, youtube-to-wav/, twitch/, soundcloud/, instagram/, library-ready/, app/  # Landing pages
   api/
     download/video/            # YouTube MP4 (download + merge + cache)
     download/audio/            # YouTube MP3 / WAV (streamed)
     download/audio-library-ready/  # Tagged MP3 (cover, ID3, synced lyrics)
     download/tiktok-{video,audio,image}/  # TikTok (image = CDN stream-through proxy)
     download/twitch-{video,audio}/        # Twitch clips
+    download/instagram/                   # Instagram MP4 / MP3 (cached)
+    download/instagram-image/             # Instagram images (signed CDN stream-through proxy)
     download/soundcloud/       # SoundCloud tracks: ?format=mp3|wav|library-ready
     health/                    # Health check
 components/custom/    # GetterInput, VideoSelect, VideoLoading, etc.
-functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchSoundcloudInfos, getYoutubeUrl, resolveVideoUrl
+functions/            # Server actions: fetchVideoinfos, fetchTiktokInfos, fetchTiktokPhotoInfos, fetchTwitchInfos, fetchSoundcloudInfos, fetchInstagramInfos, getYoutubeUrl, resolveVideoUrl
 lib/
   serverUtils.ts      # initializeConf, selectYtDlpPath, sanitizeFilename, yt_validate
   video-download.ts   # YouTube download + merge
@@ -29,6 +31,8 @@ lib/
   media-download.ts   # TikTok / Twitch file cache, shared in-flight downloads, yt-dlp + ffmpeg
   media-limits.ts     # Per-source queue and quotas (download-gate.ts, shared with YouTube)
   media-errors.ts     # yt-dlp output → error codes the UI translates
+  instagram-client.ts # All yt-dlp calls to Instagram (info cache, hourly limit, cooldown)
+  instagram-post.ts   # Instagram JSON parsing, signed image URLs, error classification
   route-utils.ts      # Shared route helpers (streaming, headers)
   rate-limiter.ts     # Per-IP rate limiting
   ytdlp-binary.ts     # yt-dlp binary selection

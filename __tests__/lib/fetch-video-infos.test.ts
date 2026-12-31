@@ -13,6 +13,7 @@ vi.mock("@/lib/site-config", () => ({
     enableTiktok: false,
     enableTwitch: true,
     enableSoundcloud: false,
+    enableInstagram: false,
   },
 }));
 vi.mock("@/lib/youtube-video-info", () => ({
