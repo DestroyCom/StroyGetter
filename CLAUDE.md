@@ -47,6 +47,8 @@ pnpm test:watch      # Watch mode
 
 **TikTok / Twitch / X pipeline**: the six routes are thin configs over `handleMediaDownload()` (`lib/media-route.ts`). `MediaRef.key` (built from the post ID) keys every cache, never the pasted URL. MP4 and MP3 are both cached; the MP3 is made from the cached MP4 when there is one. Limits in `lib/media-limits.ts`, same gate as YouTube (`lib/download-gate.ts`).
 
+**User polls**: `<FeaturePoll poll="id" question={t(...)} answers={[{ value, label }]} />` (`components/custom/FeaturePoll.tsx`, yes/no by default). Sends the Umami event `feature_poll` with `{ poll, answer }`. Hidden when Umami is absent; answers are never stored in the browser.
+
 **Audio path** (YouTube): `quality=audio` streams directly (ffmpeg → PassThrough → Response). Thumbnail fetched to a temp file for album art embedding, deleted after ffmpeg closes.
 
 ## Prisma 7 Notes

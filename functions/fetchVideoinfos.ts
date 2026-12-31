@@ -3,6 +3,7 @@
 import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
 import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { siteConfig } from "@/lib/site-config";
 import { isTwitterHost } from "@/lib/twitter";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
@@ -13,8 +14,21 @@ import { getTwitterInfos } from "./fetchTwitterInfos";
 
 const log = logger.child({ module: "fetch-video-infos" });
 
+const SOURCE_ENABLED: Record<string, boolean> = {
+  youtube: siteConfig.enableYoutube,
+  tiktok: siteConfig.enableTiktok,
+  twitch: siteConfig.enableTwitch,
+  twitter: siteConfig.enableTwitter,
+};
+
 export const getVideoInfos = async (url: string) => {
   const source = detectSource(url);
+
+  // The search box refuses these links already, but /fetch?videoUrl=… can be opened directly
+  if (source && SOURCE_ENABLED[source] === false) {
+    log.warn({ url, source }, "Source disabled");
+    return { error: "SOURCE_DISABLED" };
+  }
 
   if (source === "tiktok") {
     return getTikTokInfos(url);

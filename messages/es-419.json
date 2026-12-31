@@ -227,6 +227,7 @@
     "errorMediaUnavailable": "Esta publicación de {source} ya no está disponible.",
     "errorMediaMissingOrBlocked": "No se puede acceder a esta publicación de {source}: fue eliminada o {source} está bloqueando nuestro servidor. Si aún se abre en tu navegador, prueba la app de escritorio gratuita: descarga desde tu propia conexión.",
     "errorSourceBlocked": "{source} está bloqueando nuestro servidor en este momento. Intenta más tarde o usa la app de escritorio gratuita: descarga desde tu propia conexión.",
+    "errorSourceDisabled": "Las descargas de {source} están desactivadas por ahora.",
     "errorFetch": "Ocurrió un error al obtener la información del video.",
     "errorAgeRestricted": "StroyGetter aún no es compatible con videos privados o con restricción de edad.",
     "thumbnailAlt": "Miniatura de {title}",
@@ -242,6 +243,8 @@
     "eduCardTiktok2Desc": "TikTok solo publica una resolución de vídeo por clip. yt-dlp selecciona automáticamente la mejor disponible — no hay nada que elegir.",
     "eduCardTiktok3Title": "Vídeo vs Audio en TikTok",
     "eduCardTiktok3Desc": "Sin marca de agua y Con marca de agua entregan el vídeo MP4 completo. Audio extrae solo la pista de sonido y la exporta como MP3.",
+    "twitchCodecNote": "Los clips recientes de Twitch están en H.265 (HEVC), que algunas PC con Windows y algunos navegadores no pueden reproducir. Si el tuyo no se abre, prueba VLC, que es gratis.",
+    "twitchPollQuestion": "¿Usarías una versión en H.264? Se reproduce en todas partes, pero tarda más en prepararse.",
     "formatTwitchVideo": "Vídeo",
     "formatTwitchVideoSub": "MP4 · calidad fuente",
     "formatTwitchAudio": "Audio MP3",
@@ -266,6 +269,11 @@
     "errorTwitterUnsupportedUrl": "Este enlace de X no es una publicación. Pega el enlace de una publicación con video (x.com/…/status/…).",
     "formatWav": "Audio WAV",
     "formatWavSub": "PCM 16 bits · 44,1 kHz"
+  },
+  "featurePoll": {
+    "yes": "Sí",
+    "no": "No",
+    "thanks": "¡Gracias por tu respuesta!"
   },
   "footer": {
     "tagline": "Descargador de YouTube y TikTok gratuito y de código abierto. Sin registro, sin anuncios, sin instalaciones. Descarga videos MP4 o audio MP3 directamente.",
@@ -660,7 +668,7 @@
     "formatSrcMeta": "MP4 · Resolución original",
     "formatSrcDesc": "La calidad original del stream — generalmente 1080p60 para la mayoría de los streamers. Sin recodificación, solo el stream en bruto.",
     "formatSrcFeature1": "1080p60 habitual",
-    "formatSrcFeature2": "H.264",
+    "formatSrcFeature2": "H.265 o H.264",
     "formatSrcFeature3": "Sin recodificación",
     "format720Title": "720p 60fps",
     "format720Meta": "MP4 · 720p",

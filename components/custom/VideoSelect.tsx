@@ -20,6 +20,7 @@ import type { TikTokPhotoData, VideoData } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
+import { TwitchCodecNote } from "./TwitchCodecNote";
 import { VideoLoading } from "./VideoLoading";
 
 const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? "";
@@ -267,17 +268,19 @@ export const VideoSelect = ({ source }: Props) => {
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
-                : value.error === "YOUTUBE_BLOCKED"
-                  ? t("errorYoutubeBlocked")
-                  : isMediaErrorCode(value.error)
-                    ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
-                        source: SOURCE_NAMES[source],
-                      })
-                    : value.error === "TWITTER_UNSUPPORTED_URL"
-                      ? t("errorTwitterUnsupportedUrl")
-                      : value.error === "FETCH_FAILED"
-                        ? t("errorFetch")
-                        : value.error;
+                : value.error === "SOURCE_DISABLED"
+                  ? t("errorSourceDisabled", { source: SOURCE_NAMES[source] })
+                  : value.error === "YOUTUBE_BLOCKED"
+                    ? t("errorYoutubeBlocked")
+                    : isMediaErrorCode(value.error)
+                      ? t(MEDIA_ERROR_KEYS[value.error as MediaErrorCode], {
+                          source: SOURCE_NAMES[source],
+                        })
+                      : value.error === "TWITTER_UNSUPPORTED_URL"
+                        ? t("errorTwitterUnsupportedUrl")
+                        : value.error === "FETCH_FAILED"
+                          ? t("errorFetch")
+                          : value.error;
           track("error_displayed", { source, type: "video_load_error", message: value.error });
           setError(errorMessage);
           setIsLoading(false);
@@ -595,6 +598,8 @@ export const VideoSelect = ({ source }: Props) => {
               </Select>
             </div>
           )}
+
+          {fmt === "twitch-video" && <TwitchCodecNote />}
 
           {/* Library Ready callout — YouTube only */}
           {fmt === "library-ready" && (
