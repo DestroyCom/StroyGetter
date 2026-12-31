@@ -89,11 +89,11 @@ export const updates: UpdateEntry[] = [
       },
       {
         heading: "Fewer calls to YouTube for the same result",
-        body: "The less often we knock on YouTube's door, the longer this new setup stays healthy. So we also trimmed the download path. Video information is now fetched once and shared between the page you see and the download that follows, instead of being requested several times. MP4 files are produced by a single download step instead of several. And when a file has already been prepared recently, StroyGetter checks its cache first and serves it directly, without contacting YouTube at all. In practice, a typical MP4 download now costs a fraction of the calls it used to.",
+        body: "The less often we knock on YouTube's door, the longer this new setup stays healthy. So we also trimmed the download path. Video information is now fetched once and shared between the page you see and the download that follows, instead of being requested several times. MP4 files are produced by a single download step instead of several. In practice, a typical MP4 download now costs a fraction of the calls it used to.",
       },
       {
         heading: "Fair-use limits on the web version",
-        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. YouTube downloads are also spaced out and handled a few at a time, so at busy moments you may wait a little longer than usual, or be asked to try again a minute later. If you do reach a limit, StroyGetter tells you clearly which one and points you to the desktop app. Files served from the cache do not count toward your limit, and TikTok and Twitch downloads are not limited at all.",
+        body: "To keep YouTube working for everyone, the web version now has download limits for YouTube: a cap for the whole site over a short period, and a daily allowance per person. They are set high enough that normal use should never hit them; they are there to stop a handful of heavy users or scripts from getting the whole service blocked again. YouTube downloads are also spaced out and handled a few at a time, so at busy moments you may wait a little longer than usual, or be asked to try again a minute later. If you do reach a limit, StroyGetter tells you clearly which one and points you to the desktop app. TikTok and Twitch downloads are not limited at all.",
       },
       {
         heading: "StroyGetter Native: still zero restrictions",
@@ -344,10 +344,6 @@ export const updates: UpdateEntry[] = [
       {
         heading: "A lighter, faster server",
         body: "We moved to a much lighter server setup that starts faster and consumes fewer resources. For you that means quicker response times when you paste a URL and less time staring at the loading spinner before your download begins.",
-      },
-      {
-        heading: "Smarter caching",
-        body: "If you download the same video twice, StroyGetter now recognises it immediately and serves the cached file in seconds. No re-downloading from YouTube, no waiting — just instant delivery.",
       },
     ],
   },
