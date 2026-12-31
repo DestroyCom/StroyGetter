@@ -574,7 +574,7 @@
     "privacy01Title": "O que coletamos",
     "privacy01Body": "Coletamos estatísticas de uso (páginas vistas, downloads e erros) com o Umami, uma ferramenta de análise.",
     "privacy02Title": "Arquivos e registros técnicos",
-    "privacy02Body": "Os arquivos e os links podem ser mantidos temporariamente para o funcionamento do serviço e depois são excluídos automaticamente. Os registros técnicos contêm os links enviados e uma impressão digital do endereço IP, não o próprio endereço. Eles servem para corrigir erros e evitar abusos.",
+    "privacy02Body": "Os arquivos e os links podem ser mantidos temporariamente para o funcionamento do serviço e depois são excluídos automaticamente. Os registros técnicos contêm os links enviados e uma impressão digital do endereço IP, não o próprio endereço. Eles servem para corrigir erros e evitar abusos. Eles são excluídos após 14 dias.",
     "privacy03Title": "Cookies",
     "privacy03Body": "O StroyGetter não define cookies. Usamos o Umami, uma ferramenta de análise auto-hospedada, que mede visitas e interações sem cookies nem dados pessoais. 15 % das sessões são gravadas para melhorar a interface; as entradas de texto são mascaradas e as gravações são armazenadas nos nossos próprios servidores.",
     "privacy04Title": "Serviços de terceiros",

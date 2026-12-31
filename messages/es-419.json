@@ -574,7 +574,7 @@
     "privacy01Title": "Qué recopilamos",
     "privacy01Body": "Recopilamos estadísticas de uso (páginas vistas, descargas y errores) con Umami, una herramienta de analítica.",
     "privacy02Title": "Archivos y registros técnicos",
-    "privacy02Body": "Los archivos y los enlaces pueden conservarse temporalmente para el funcionamiento del servicio y luego se eliminan automáticamente. Los registros técnicos contienen los enlaces enviados y una huella de la dirección IP, no la dirección misma. Sirven para corregir errores y evitar abusos.",
+    "privacy02Body": "Los archivos y los enlaces pueden conservarse temporalmente para el funcionamiento del servicio y luego se eliminan automáticamente. Los registros técnicos contienen los enlaces enviados y una huella de la dirección IP, no la dirección misma. Sirven para corregir errores y evitar abusos. Se eliminan después de 14 días.",
     "privacy03Title": "Cookies",
     "privacy03Body": "StroyGetter no establece cookies. Usamos Umami, una herramienta de analítica autoalojada, que mide visitas e interacciones sin cookies ni datos personales. El 15 % de las sesiones se graba para mejorar la interfaz; las entradas de texto se enmascaran y las grabaciones se almacenan en nuestros propios servidores.",
     "privacy04Title": "Servicios de terceros",
