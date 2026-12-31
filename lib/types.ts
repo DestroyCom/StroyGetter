@@ -32,6 +32,28 @@ export const TWITCH_ITAG = {
 
 export type TwitchItag = (typeof TWITCH_ITAG)[keyof typeof TWITCH_ITAG];
 
+export interface InstagramItem {
+  /** 1-based position in the post (carousels). */
+  index: number;
+  kind: "photo" | "video";
+  /** Full-size image, through our signed proxy. For videos: the cover. */
+  imageUrl: string;
+  previewUrl: string;
+  /** Seconds, 0 for photos. */
+  duration: number;
+  hasAudio: boolean;
+}
+
+export interface InstagramPostData {
+  type: "instagram";
+  items: InstagramItem[];
+  video_details: {
+    title: string;
+    author: string;
+    thumbnail: string;
+  };
+}
+
 export interface TikTokPhotoImage {
   url: string;
   width: number;

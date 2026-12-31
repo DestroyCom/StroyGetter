@@ -56,6 +56,8 @@ export async function generateMetadata({
       "youtube mp3 converter",
       "twitch downloader",
       "download twitch clip",
+      "instagram downloader",
+      "download instagram reels",
     ],
     publisher: "StroyCo",
     openGraph: {

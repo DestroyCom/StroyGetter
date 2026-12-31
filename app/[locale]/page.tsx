@@ -145,6 +145,24 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           },
         ]
       : []),
+    ...(siteConfig.enableInstagram
+      ? [
+          {
+            Icon: Film,
+            title: t("formatInstagramTitle"),
+            meta: t("formatInstagramMeta"),
+            desc: t("formatInstagramDesc"),
+            features: [
+              t("formatInstagramFeature1"),
+              t("formatInstagramFeature2"),
+              t("formatInstagramFeature3"),
+            ],
+            featured: false,
+            badge: t("formatInstagramBadge"),
+            learnMore: { href: "/instagram" as const, label: t("formatInstagramLearnMore") },
+          },
+        ]
+      : []),
   ];
 
   const FAQS = [

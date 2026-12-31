@@ -15,10 +15,14 @@ type DisabledMessages = {
   youtube?: DisabledMessage;
   tiktok?: DisabledMessage;
   twitch?: DisabledMessage;
+  instagram?: DisabledMessage;
 };
 
 const isKnownVideoUrl = (v: string): boolean =>
-  v.includes("youtube.com") || v.includes("youtu.be") || v.includes("tiktok.com");
+  v.includes("youtube.com") ||
+  v.includes("youtu.be") ||
+  v.includes("tiktok.com") ||
+  v.includes("instagram.com");
 
 export const GetterInput = ({
   disabledMessages,
@@ -40,6 +44,7 @@ export const GetterInput = ({
     "/youtube-to-wav",
     "/tiktok",
     "/twitch",
+    "/instagram",
     "/",
   ].includes(pathname)
     ? pathname
@@ -67,7 +72,11 @@ export const GetterInput = ({
     if (msg === "YOUTUBE_DISABLED" && disabledMessages?.youtube) return disabledMessages.youtube;
     if (msg === "TIKTOK_DISABLED" && disabledMessages?.tiktok) return disabledMessages.tiktok;
     if (msg === "TWITCH_DISABLED" && disabledMessages?.twitch) return disabledMessages.twitch;
-    if (["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED"].includes(msg))
+    if (msg === "INSTAGRAM_DISABLED" && disabledMessages?.instagram)
+      return disabledMessages.instagram;
+    if (
+      ["YOUTUBE_DISABLED", "TIKTOK_DISABLED", "TWITCH_DISABLED", "INSTAGRAM_DISABLED"].includes(msg)
+    )
       return { text: t("errorPlatformDisabled") };
     return { text: t("errorNotFound") };
   };

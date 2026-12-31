@@ -2,10 +2,11 @@
 
 import { extractVideoId } from "@/lib/innertube";
 import { logger } from "@/lib/logger";
-import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { detectSource, instagram_is_unsupported, twitch_is_vod } from "@/lib/serverUtils";
 import type { VideoData } from "@/lib/types";
 import { isYoutubeBlockedError } from "@/lib/youtube-blocked";
 import { bestThumbnail, getVideoSummary, type YoutubeVideoSummary } from "@/lib/youtube-video-info";
+import { getInstagramInfos } from "./fetchInstagramInfos";
 import { getTikTokInfos } from "./fetchTiktokInfos";
 import { getTwitchInfos } from "./fetchTwitchInfos";
 
@@ -22,7 +23,14 @@ export const getVideoInfos = async (url: string) => {
     return getTwitchInfos(url);
   }
 
+  if (source === "instagram") {
+    return getInstagramInfos(url);
+  }
+
   if (source !== "youtube") {
+    if (instagram_is_unsupported(url)) {
+      return { error: "INSTAGRAM_UNSUPPORTED" };
+    }
     if (twitch_is_vod(url)) {
       log.warn({ url }, "Twitch VOD requested — VOD support temporarily disabled");
       return { error: "TWITCH_VOD_DISABLED" };

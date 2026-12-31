@@ -16,13 +16,38 @@ import {
 import { getVideoInfos } from "@/functions/fetchVideoinfos";
 import { Link, useRouter } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import type { TikTokPhotoData, VideoData } from "@/lib/types";
+import type { VideoSource } from "@/lib/serverUtils";
+import type { InstagramPostData, TikTokPhotoData, VideoData } from "@/lib/types";
 import { TIKTOK_ITAG } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { PostSlider } from "./PostSlider";
 import { TikTokPhotoSlider } from "./TikTokPhotoSlider";
 import { VideoLoading } from "./VideoLoading";
 
 const extractYtId = (url: string): string => url.match(/[?&]v=([^&]+)/)?.[1] ?? "";
+
+/** Error codes with their own message; anything else shows a generic one. */
+const INSTAGRAM_ERROR_KEYS = {
+  INSTAGRAM_BLOCKED: "errorInstagramBlocked",
+  INSTAGRAM_BUSY: "errorInstagramBusy",
+  INSTAGRAM_UNAVAILABLE: "errorInstagramUnavailable",
+  INSTAGRAM_UNSUPPORTED: "errorInstagramUnsupported",
+  INSTAGRAM_DISABLED: "errorInstagramDisabled",
+  INSTAGRAM_FAILED: "errorFetch",
+} as const;
+
+const instagramErrorKey = (code: string) =>
+  code in INSTAGRAM_ERROR_KEYS
+    ? INSTAGRAM_ERROR_KEYS[code as keyof typeof INSTAGRAM_ERROR_KEYS]
+    : null;
+
+const instagramDownloadUrl = (
+  url: string,
+  item: number,
+  format: "mp4" | "mp3",
+  title: string
+): string =>
+  `/api/download/instagram?${new URLSearchParams({ url, item: `${item}`, format, title })}`;
 
 type QuotaReason = "global" | "personal" | "busy";
 
@@ -32,6 +57,9 @@ class YoutubeBlockedError extends Error {
     super("YOUTUBE_BLOCKED");
   }
 }
+
+/** Thrown when the Instagram route answers with an error code. */
+class InstagramDownloadError extends Error {}
 
 /** Thrown when the server refuses a YouTube download because a quota is reached. */
 class QuotaError extends Error {
@@ -62,10 +90,11 @@ async function isYoutubeBlockedResponse(res: Response): Promise<boolean> {
 type YoutubeFmt = "mp4" | "mp3" | "wav" | "library-ready";
 type TikTokFmt = "tiktok-watermark" | "tiktok-no-watermark" | "tiktok-audio";
 type TwitchFmt = "twitch-video" | "twitch-audio";
-type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt;
+type InstagramFmt = "instagram-video" | "instagram-audio";
+type Fmt = YoutubeFmt | TikTokFmt | TwitchFmt | InstagramFmt;
 
 interface Props {
-  source: "youtube" | "tiktok" | "twitch";
+  source: VideoSource;
 }
 
 export const VideoSelect = ({ source }: Props) => {
@@ -122,8 +151,20 @@ export const VideoSelect = ({ source }: Props) => {
     },
   ];
 
-  const FORMAT_TABS =
-    source === "tiktok" ? TIKTOK_TABS : source === "twitch" ? TWITCH_TABS : YOUTUBE_TABS;
+  const INSTAGRAM_TABS: { id: InstagramFmt; label: string; sub: string; Icon: typeof Film }[] = [
+    {
+      id: "instagram-video",
+      label: t("formatInstagramVideo"),
+      sub: t("formatInstagramVideoSub"),
+      Icon: Film,
+    },
+    {
+      id: "instagram-audio",
+      label: t("formatInstagramAudio"),
+      sub: t("formatInstagramAudioSub"),
+      Icon: Music,
+    },
+  ];
 
   const EDU_CARDS =
     source === "tiktok"
@@ -138,11 +179,17 @@ export const VideoSelect = ({ source }: Props) => {
             { title: t("eduCardTwitch2Title"), desc: t("eduCardTwitch2Desc") },
             { title: t("eduCardTwitch3Title"), desc: t("eduCardTwitch3Desc") },
           ]
-        : [
-            { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
-            { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
-            { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
-          ];
+        : source === "instagram"
+          ? [
+              { title: t("eduCardInstagram1Title"), desc: t("eduCardInstagram1Desc") },
+              { title: t("eduCardInstagram2Title"), desc: t("eduCardInstagram2Desc") },
+              { title: t("eduCardInstagram3Title"), desc: t("eduCardInstagram3Desc") },
+            ]
+          : [
+              { title: t("eduCard1Title"), desc: t("eduCard1Desc") },
+              { title: t("eduCard2Title"), desc: t("eduCard2Desc") },
+              { title: t("eduCard3Title"), desc: t("eduCard3Desc") },
+            ];
 
   // Landing pages (/youtube-to-mp3, /youtube-to-wav) forward their format via ?format=
   const requestedFmt = YOUTUBE_TABS.find((tab) => tab.id === searchParams.get("format"))?.id;
@@ -151,7 +198,9 @@ export const VideoSelect = ({ source }: Props) => {
       ? "tiktok-no-watermark"
       : source === "twitch"
         ? "twitch-video"
-        : (requestedFmt ?? "library-ready");
+        : source === "instagram"
+          ? "instagram-video"
+          : (requestedFmt ?? "library-ready");
 
   const [videoData, setVideoData] = useState<VideoData["video_details"] | null>(null);
   const [formats, setFormats] = useState<VideoData["format"] | null>(null);
@@ -165,6 +214,19 @@ export const VideoSelect = ({ source }: Props) => {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showNativeCta, setShowNativeCta] = useState(false);
   const [photoData, setPhotoData] = useState<TikTokPhotoData | null>(null);
+  const [instagramPost, setInstagramPost] = useState<InstagramPostData | null>(null);
+
+  const FORMAT_TABS =
+    source === "tiktok"
+      ? TIKTOK_TABS
+      : source === "twitch"
+        ? TWITCH_TABS
+        : source === "instagram"
+          ? // Silent videos have no audio track to extract
+            INSTAGRAM_TABS.filter(
+              (tab) => tab.id !== "instagram-audio" || instagramPost?.items[0].hasAudio
+            )
+          : YOUTUBE_TABS;
 
   useEffect(() => {
     if (!videoUrl) router.push("/");
@@ -176,6 +238,7 @@ export const VideoSelect = ({ source }: Props) => {
     setDownloadError(null);
     setShowNativeCta(false);
     setPhotoData(null);
+    setInstagramPost(null);
     setIsLoading(true);
     setFmt(defaultFmt);
 
@@ -194,9 +257,29 @@ export const VideoSelect = ({ source }: Props) => {
           });
           return;
         }
+        if ("type" in value && value.type === "instagram") {
+          setInstagramPost(value);
+          // A single video uses the format picker below, everything else the slider
+          setVideoData({
+            ...value.video_details,
+            description: "",
+            duration: String(Math.round(value.items[0].duration)),
+          });
+          setIsLoading(false);
+          track("video_loaded", {
+            source,
+            title: value.video_details.title,
+            author: value.video_details.author,
+            duration_s: value.items[0].duration,
+            format_count: value.items.length,
+          });
+          return;
+        }
         if (value.error) {
-          const errorMessage =
-            value.error === "AGE_RESTRICTED"
+          const instagramKey = instagramErrorKey(value.error);
+          const errorMessage = instagramKey
+            ? t(instagramKey)
+            : value.error === "AGE_RESTRICTED"
               ? t("errorAgeRestricted")
               : value.error === "TWITCH_VOD_DISABLED"
                 ? t("errorTwitchVodDisabled")
@@ -294,6 +377,13 @@ export const VideoSelect = ({ source }: Props) => {
         apiUrl = `/api/download/twitch-video?url=${encoded}&quality=${encodeURIComponent(selectedItag)}&title=${encodeURIComponent(videoData.title)}`;
       else if (fmt === "twitch-audio")
         apiUrl = `/api/download/twitch-audio?url=${encoded}&title=${encodeURIComponent(videoData.title)}`;
+      else if (fmt === "instagram-video" || fmt === "instagram-audio")
+        apiUrl = instagramDownloadUrl(
+          videoUrl,
+          1,
+          fmt === "instagram-audio" ? "mp3" : "mp4",
+          videoData.title
+        );
       else apiUrl = `/api/download/tiktok-audio?url=${encoded}`;
 
       // Step 1: the server prepares the file (yt-dlp/ffmpeg) and returns a short-lived link.
@@ -302,6 +392,10 @@ export const VideoSelect = ({ source }: Props) => {
       if (!res.ok) {
         if (res.status === 503 && (await isYoutubeBlockedResponse(res.clone()))) {
           throw new YoutubeBlockedError();
+        }
+        if (source === "instagram") {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new InstagramDownloadError(body?.error ?? "Download failed");
         }
         const quotaReason = await readQuotaReason(res);
         throw quotaReason ? new QuotaError(quotaReason) : new Error("Download failed");
@@ -347,6 +441,11 @@ export const VideoSelect = ({ source }: Props) => {
         track("error_displayed", { type: "quota_error", message: e.reason });
         setDownloadError(message);
         setShowNativeCta(true);
+      } else if (e instanceof InstagramDownloadError) {
+        const key = instagramErrorKey(e.message);
+        track("error_displayed", { type: "instagram_error", message: e.message });
+        setDownloadError(key ? t(key) : t("errorDownload"));
+        setShowNativeCta(e.message === "INSTAGRAM_BLOCKED" || e.message === "INSTAGRAM_BUSY");
       } else if (e instanceof YoutubeBlockedError) {
         track("error_displayed", { type: "youtube_blocked", message: "YOUTUBE_BLOCKED" });
         setDownloadError(t("errorYoutubeBlocked"));
@@ -361,6 +460,32 @@ export const VideoSelect = ({ source }: Props) => {
 
   if (isLoading) return <VideoLoading />;
   if (photoData) return <TikTokPhotoSlider data={photoData} />;
+  if (
+    instagramPost &&
+    videoUrl &&
+    (instagramPost.items.length > 1 || instagramPost.items[0].kind === "photo")
+  ) {
+    const { title, author } = instagramPost.video_details;
+    return (
+      <PostSlider
+        source="instagram"
+        title={title}
+        author={author}
+        items={instagramPost.items.map((item) => ({
+          kind: item.kind,
+          previewUrl: item.previewUrl,
+          downloadUrl:
+            item.kind === "video"
+              ? `${instagramDownloadUrl(videoUrl, item.index, "mp4", `${title}_${item.index}`)}&prepare=1`
+              : item.imageUrl,
+        }))}
+        errorText={(code) => {
+          const key = instagramErrorKey(code);
+          return key ? t(key) : null;
+        }}
+      />
+    );
+  }
 
   if (error || !videoData) {
     return (

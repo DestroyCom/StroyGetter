@@ -1,13 +1,13 @@
 "use server";
 
 import { getInnertube } from "@/lib/innertube";
-import { detectSource, twitch_is_vod } from "@/lib/serverUtils";
+import { detectSource, instagram_is_unsupported, twitch_is_vod } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
 
 /**
  * Resolves a raw user input to a canonical video URL.
  * - Valid YouTube URL → returned as-is
- * - Valid TikTok URL  → returned as-is
+ * - Valid TikTok / Twitch / Instagram URL → returned as-is
  * - Anything else    → treated as a YouTube search query via innertube
  */
 export const resolveVideoUrl = async (query: string): Promise<string> => {
@@ -27,6 +27,13 @@ export const resolveVideoUrl = async (query: string): Promise<string> => {
     if (!siteConfig.enableTwitch) throw new Error("TWITCH_DISABLED");
     return trimmed;
   }
+
+  if (source === "instagram") {
+    if (!siteConfig.enableInstagram) throw new Error("INSTAGRAM_DISABLED");
+    return trimmed;
+  }
+  // Profiles, stories…: /fetch explains why, instead of a YouTube search for the URL
+  if (instagram_is_unsupported(trimmed)) return trimmed;
 
   if (twitch_is_vod(trimmed)) throw new Error("TWITCH_VOD_DISABLED");
 

@@ -52,9 +52,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/public           ./public
 # ── yt-dlp ───────────────────────────────────────────────────────────────────
 # [default] pulls yt-dlp-ejs: the YouTube challenge solver scripts, run with
 # the image's Node (--js-runtimes node, see lib/youtube-network.ts).
+# [curl-cffi] lets yt-dlp send browser-like requests: Instagram needs it to
+# answer without an account. The import check fails the build if it is missing.
 COPY .ytdlp-version .ytdlp-version
 RUN YTDLP_VERSION=$(cat .ytdlp-version | tr -d '[:space:]') && \
-    pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]==${YTDLP_VERSION}" && \
+    pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]==${YTDLP_VERSION}" && \
+    python3 -c "import curl_cffi" && \
     mkdir -p node_modules/youtube-dl-exec/bin && \
     cp "$(which yt-dlp)" node_modules/youtube-dl-exec/bin/yt-dlp && \
     chown nextjs:nodejs node_modules/youtube-dl-exec/bin/yt-dlp && \

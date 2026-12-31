@@ -55,6 +55,7 @@ export const siteConfig = {
   enableYoutube: process.env.ENABLE_YOUTUBE !== "false",
   enableTiktok: process.env.ENABLE_TIKTOK !== "false",
   enableTwitch: process.env.ENABLE_TWITCH !== "false",
+  enableInstagram: process.env.ENABLE_INSTAGRAM !== "false",
 
   /** Custom error messages shown when a platform is disabled. Empty = fallback to i18n default. */
   youtubeDisabledMessage: process.env.YOUTUBE_DISABLED_MESSAGE ?? "",
@@ -63,4 +64,6 @@ export const siteConfig = {
   tiktokDisabledHref: process.env.TIKTOK_DISABLED_HREF ?? "",
   twitchDisabledMessage: process.env.TWITCH_DISABLED_MESSAGE ?? "",
   twitchDisabledHref: process.env.TWITCH_DISABLED_HREF ?? "",
+  instagramDisabledMessage: process.env.INSTAGRAM_DISABLED_MESSAGE ?? "",
+  instagramDisabledHref: process.env.INSTAGRAM_DISABLED_HREF ?? "",
 } as const;
