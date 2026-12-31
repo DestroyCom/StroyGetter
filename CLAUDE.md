@@ -1,6 +1,6 @@
 # StroyGetter (Next.js 16, pnpm)
 
-Next.js 16 video downloader (YouTube + TikTok). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
+Next.js 16 video downloader (YouTube, TikTok, Twitch, Instagram). Downloads streams via yt-dlp, merges audio+video with FFmpeg, caches results in SQLite.
 
 ## Reference Docs
 
@@ -10,6 +10,7 @@ Next.js 16 video downloader (YouTube + TikTok). Downloads streams via yt-dlp, me
 | [Environment Variables](docs/env-vars.md) | Configuration docker-compose / runtime |
 | [i18n Guide](docs/i18n-guide.md)          | Ajouter une nouvelle locale            |
 | [Deployment](docs/deployment.md)          | Release pipeline, Docker, CI           |
+| [Instagram](docs/instagram.md)             | Posts supportés, blocage Instagram, tests |
 | [YouTube unblock](docs/youtube-unblock.md) | Bot wall YouTube, proxy, WARP, PO token |
 
 ## Commands
@@ -34,6 +35,8 @@ pnpm test:watch      # Watch mode
 **TikTok post type detection**: `lib/tiktok-detect.ts` → `detectTiktokType(url)`. Uses URL pattern matching for `/video/` or `/photo/` paths; HTTP HEAD redirect follow for short URLs (`vm.tiktok.com`, `tiktok.com/t/`). Photo posts → `functions/fetchTiktokPhotoInfos.ts` (gallery-dl). Video posts → `functions/fetchTiktokInfos.ts` (yt-dlp).
 
 **TikTok photo download**: Images not cached on disk. `/api/download/tiktok-image` is a stream-through proxy fetching from TikTok CDN at click time. CDN URLs expire ~48h — no caching needed for typical sessions.
+
+**Instagram**: every yt-dlp call goes through `lib/instagram-client.ts` (one lookup per post, hourly limit, cooldown once blocked). No account. Images must go through `/api/download/instagram-image` (Instagram's CDN forbids cross-origin display). Multi-item posts (Instagram, TikTok photos) render with `components/custom/PostSlider.tsx`.
 
 **Temp directory structure**: Dev uses `./temp/{source,cached}`, production uses `/temp/stroygetter/{source,cached}`. Created automatically on first request via `initializeConf()`.
 

@@ -29,6 +29,20 @@ RATE_LIMIT_MAX_REQUESTS=10            # Per-IP API rate limit: max requests per 
 RATE_LIMIT_WINDOW_S=60                # Window of the per-IP API rate limit, in seconds.
 ```
 
+### Instagram
+
+```env
+ENABLE_INSTAGRAM=true                 # "false" turns Instagram off.
+INSTAGRAM_DISABLED_MESSAGE=...        # Optional. Custom error shown when ENABLE_INSTAGRAM=false.
+INSTAGRAM_DISABLED_HREF=/app          # Optional. Link for that error.
+INSTAGRAM_MAX_PER_HOUR=60             # Max posts looked up on Instagram per sliding hour, all users together. 0 = no limit.
+INSTAGRAM_COOLDOWN_S=900              # After Instagram blocks the server, wait this long before asking again. 0 = no pause.
+```
+
+- See [instagram.md](instagram.md) for how it works and what is supported.
+- A post is looked up once and kept in memory for 30 min; downloading its files does not count.
+- `COOKIES_PATH` is also passed to Instagram calls. Don't put an Instagram session in that file: every visitor's download would run as that account, which can get it banned.
+
 ### YouTube download quotas
 
 Protect the server IP from being flagged by YouTube. **On by default** with the values below. Web only (the native app downloads from the user's own connection). Every value falls back to its default when unset or invalid; `0` turns that single limit off.
