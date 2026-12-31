@@ -90,6 +90,7 @@ export const GetterInput = ({
     }
     // Checked here too: production builds hide the message of errors thrown by server actions
     if (isTwitterHost(value) && !canonicalTwitterUrl(value)) {
+      track("search_error", { query: value, error_type: "TWITTER_UNSUPPORTED_URL" });
       setError({ text: t("errorTwitterUnsupportedUrl") });
       return;
     }

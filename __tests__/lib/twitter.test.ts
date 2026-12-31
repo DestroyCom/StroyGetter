@@ -29,9 +29,9 @@ describe("canonicalTwitterUrl", () => {
     expect(canonicalTwitterUrl(url)).toBe(CANONICAL);
   });
 
-  it("keeps the selected media", () => {
+  it("keeps the selected video, not the selected photo", () => {
     expect(canonicalTwitterUrl(`${CANONICAL}/video/2`)).toBe(`${CANONICAL}/video/2`);
-    expect(canonicalTwitterUrl(`${CANONICAL}/photo/3?s=20`)).toBe(`${CANONICAL}/video/3`);
+    expect(canonicalTwitterUrl(`${CANONICAL}/photo/3?s=20`)).toBe(CANONICAL);
   });
 
   it.each([
@@ -125,5 +125,6 @@ describe("format ids", () => {
   it("adds the audio stream to HLS formats only", () => {
     expect(twitterFormatSelector("http-2176")).toBe("http-2176");
     expect(twitterFormatSelector("hls-1523")).toBe("hls-1523+bestaudio/hls-1523");
+    expect(twitterFormatSelector("best")).toBe("bestvideo*+bestaudio/best");
   });
 });

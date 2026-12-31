@@ -8,7 +8,7 @@ import type { AbstractIntlMessages } from "next-intl";
 export const CLIENT_MESSAGE_NAMESPACES = [
   "getterInput",
   "nav",
-  "tiktokPhoto",
+  "postSlider",
   "videoSelect",
 ] as const;
 

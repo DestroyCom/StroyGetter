@@ -2,7 +2,7 @@ import { resolveTwitterRef } from "@/lib/media-ref";
 import { handleMediaDownload } from "@/lib/media-route";
 import { sanitizeDownloadTitle } from "@/lib/serverUtils";
 import { siteConfig } from "@/lib/site-config";
-import { isTwitterFormatId, twitterFormatSelector } from "@/lib/twitter";
+import { isTwitterFormatId, TWITTER_BEST, twitterFormatSelector } from "@/lib/twitter";
 
 export function GET(request: Request) {
   return handleMediaDownload(request, {
@@ -11,7 +11,7 @@ export function GET(request: Request) {
     resolveRef: resolveTwitterRef,
     options: (params) => {
       const quality = params.get("quality") ?? "";
-      if (!isTwitterFormatId(quality)) {
+      if (quality !== TWITTER_BEST && !isTwitterFormatId(quality)) {
         return new Response("Invalid quality value", { status: 400 });
       }
       return {

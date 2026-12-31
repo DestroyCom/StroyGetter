@@ -76,8 +76,8 @@ describe("configuration", () => {
 });
 
 it("clears expired info under every key form, unresolved short links included", async () => {
-  expect(await clearExpiredMediaInfo()).toBe(2);
-  const [tiktok, twitch] = (
+  expect(await clearExpiredMediaInfo()).toBe(3);
+  const [tiktok, twitch, twitter] = (
     updateMany.mock.calls as unknown as Array<[{ where: { url: { contains: string } } }]>
   ).map(([args]) => args.where.url.contains);
   for (const key of [
@@ -88,4 +88,5 @@ it("clears expired info under every key form, unresolved short links included", 
     expect(key).toContain(tiktok);
   }
   expect("https://clips.twitch.tv/Slug").toContain(twitch);
+  expect("https://x.com/i/status/1/video/2").toContain(twitter);
 });
