@@ -6,6 +6,7 @@ import type { AbstractIntlMessages } from "next-intl";
  * catalog on the server. A unit test checks this list against the code.
  */
 export const CLIENT_MESSAGE_NAMESPACES = [
+  "featurePoll",
   "getterInput",
   "nav",
   "postSlider",

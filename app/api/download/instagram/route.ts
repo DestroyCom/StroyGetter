@@ -2,9 +2,11 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { trackServer } from "@/lib/analytics-server";
 import { getClientIp, guardApiRequest } from "@/lib/api-guard";
+import { DownloadBusyError, type QuotaDenied, quotaResponse } from "@/lib/download-gate";
 import { respondWithFile } from "@/lib/file-response";
 import { downloadInstagramVideo, type InstagramFormat } from "@/lib/instagram-client";
 import { InstagramError } from "@/lib/instagram-post";
+import { getMediaGate } from "@/lib/media-limits";
 import { prisma } from "@/lib/prisma";
 import { generateReqId, getLog, hashIp, runWithRequestContext } from "@/lib/request-context";
 import { TEMP_DIR } from "@/lib/route-utils";
@@ -19,22 +21,68 @@ import { siteConfig } from "@/lib/site-config";
 
 const CONTENT_TYPES: Record<InstagramFormat, string> = { mp4: "video/mp4", mp3: "audio/mpeg" };
 
-const inFlight = new Map<string, ReturnType<typeof resolveFile>>();
+type FileResult =
+  { kind: "file"; filePath: string; cacheHit: boolean } | ({ kind: "quota" } & QuotaDenied);
+
+const inFlight = new Map<string, Promise<FileResult>>();
+
+type FileRequest = {
+  url: string;
+  item: number;
+  format: InstagramFormat;
+  title: string;
+  ffmpegPath: string;
+  /** Hashed IP of the caller: the one charged if this request starts the download. */
+  ipHash: string;
+};
+
+/** Requests for the same file share one download, and only the one that started it is charged. */
+async function getFile(req: FileRequest): Promise<FileResult> {
+  const key = `${req.url}:${req.format}:${req.item}`;
+  const joinOrStart = () => {
+    const existing = inFlight.get(key);
+    if (existing) return { pending: existing, joined: true };
+    const pending = resolveFile(req).finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
+    return { pending, joined: false };
+  };
+
+  const { pending, joined } = joinOrStart();
+  const result = await pending;
+  // A quota refusal belongs to the request that started the download, not to those that joined
+  if (joined && result.kind === "quota" && result.reason !== "busy") return joinOrStart().pending;
+  return result;
+}
+
+/** Runs `download` within the Instagram limits, or says why they refuse it. */
+async function withinLimits(
+  ipHash: string,
+  download: () => Promise<string>
+): Promise<string | QuotaDenied> {
+  const gate = getMediaGate("instagram");
+  const quota = gate.consume(ipHash);
+  if (!quota.ok) return { reason: quota.reason, retryAfterSec: quota.retryAfterSec };
+  try {
+    return await gate.withSlot(download);
+  } catch (err) {
+    if (err instanceof DownloadBusyError) {
+      quota.release();
+      return { reason: "busy", retryAfterSec: 60 };
+    }
+    quota.refund();
+    throw err;
+  }
+}
 
 /** Cached file for this post/item/format, or a fresh download added to the cache. */
-async function resolveFile(
-  url: string,
-  item: number,
-  format: InstagramFormat,
-  title: string,
-  ffmpegPath: string
-): Promise<{ filePath: string; cacheHit: boolean }> {
+async function resolveFile(req: FileRequest): Promise<FileResult> {
+  const { url, item, format, title, ffmpegPath, ipHash } = req;
   const log = getLog("instagram");
   const quality = `${format}-${item}`;
 
   const cached = await prisma.file.findFirst({ where: { video: { url }, quality } });
   if (cached) {
-    if (fs.existsSync(cached.path)) return { filePath: cached.path, cacheHit: true };
+    if (fs.existsSync(cached.path)) return { kind: "file", filePath: cached.path, cacheHit: true };
     await prisma.file.delete({ where: { id: cached.id } }).catch((err) => {
       log.warn({ err, fileId: cached.id }, "Failed to delete stale file entry — continuing");
     });
@@ -42,16 +90,19 @@ async function resolveFile(
 
   // "%" would be read as a yt-dlp output template
   const base = `instagram_${sanitizeFilename(url).replaceAll("%", "_").slice(0, 150)}_${quality}`;
-  const tmpPath = await downloadInstagramVideo({
-    url,
-    item,
-    format,
-    ffmpegPath,
-    workDir: path.join(TEMP_DIR, "source"),
-    name: `${base}_${Date.now()}`,
-  });
+  const downloaded = await withinLimits(ipHash, () =>
+    downloadInstagramVideo({
+      url,
+      item,
+      format,
+      ffmpegPath,
+      workDir: path.join(TEMP_DIR, "source"),
+      name: `${base}_${Date.now()}`,
+    })
+  );
+  if (typeof downloaded !== "string") return { kind: "quota", ...downloaded };
   const outputPath = path.join(TEMP_DIR, "cached", `${base}.${format}`);
-  await fs.promises.rename(tmpPath, outputPath);
+  await fs.promises.rename(downloaded, outputPath);
 
   try {
     await prisma.file.create({
@@ -64,12 +115,13 @@ async function resolveFile(
   } catch (err) {
     log.warn({ err, outputPath }, "Failed to save file record to DB");
   }
-  return { filePath: outputPath, cacheHit: false };
+  return { kind: "file", filePath: outputPath, cacheHit: false };
 }
 
 /** GET ?url=<post>&item=<1-based position>&format=mp4|mp3&title=<file name> */
 export async function GET(request: Request) {
-  return runWithRequestContext(generateReqId(), hashIp(getClientIp(request)), async () => {
+  const ipHash = hashIp(getClientIp(request));
+  return runWithRequestContext(generateReqId(), ipHash, async () => {
     const log = getLog("instagram");
     const startedAt = Date.now();
 
@@ -93,19 +145,21 @@ export async function GET(request: Request) {
 
     const url = canonicalInstagramUrl(rawUrl);
     const title = params.get("title") || "Instagram";
-    const key = `${url}:${format}:${item}`;
 
     try {
       const { ffmpegPath } = await getServerConf();
 
-      let pending = inFlight.get(key);
-      if (!pending) {
-        pending = resolveFile(url, item, format, title, ffmpegPath).finally(() =>
-          inFlight.delete(key)
-        );
-        inFlight.set(key, pending);
+      const result = await getFile({ url, item, format, title, ffmpegPath, ipHash });
+      if (result.kind === "quota") {
+        log.warn({ url, reason: result.reason }, "Download limit reached");
+        void trackServer("download_limit_reached", {
+          source: "instagram",
+          reason: result.reason,
+          route: "instagram",
+        });
+        return quotaResponse("DOWNLOAD_QUOTA", result);
       }
-      const { filePath, cacheHit } = await pending;
+      const { filePath, cacheHit } = result;
 
       const fileSizeBytes = fs.statSync(filePath).size;
       const totalMs = Date.now() - startedAt;

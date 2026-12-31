@@ -61,8 +61,13 @@ export function PostSlider({ source, title, author, items, errorText }: Props) {
     try {
       const res = await fetch(item.downloadUrl);
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "Download failed");
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+          reason?: string;
+        } | null;
+        // "DOWNLOAD_QUOTA:personal"
+        const code = [body?.error, body?.reason].filter(Boolean).join(":");
+        throw new Error(code || "Download failed");
       }
 
       if (item.kind === "video") {
@@ -87,6 +92,7 @@ export function PostSlider({ source, title, author, items, errorText }: Props) {
       const reason = err instanceof Error ? err.message : "unknown";
       track("download_failed", { source, format, reason });
       track("error_displayed", {
+        source,
         type: source === "instagram" ? "instagram_error" : "download_error",
         message: reason,
       });

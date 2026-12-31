@@ -102,8 +102,11 @@ export const initializeCleanup = async () => {
       const { clearExpiredVideoInfo } = await import("@/lib/youtube-video-info");
       const cleared = await clearExpiredVideoInfo();
       if (cleared) log.info({ cleared }, "Expired YouTube video info cleared");
+      const { clearExpiredMediaInfo } = await import("@/lib/media-info");
+      const mediaCleared = await clearExpiredMediaInfo();
+      if (mediaCleared) log.info({ cleared: mediaCleared }, "Expired TikTok/Twitch info cleared");
     } catch (err) {
-      log.error({ err }, "Failed to clear expired YouTube video info");
+      log.error({ err }, "Failed to clear expired video info");
     } finally {
       log.info(
         {

@@ -12,7 +12,7 @@ const log = logger.child({ module: "fetch-instagram-infos" });
 export const getInstagramInfos = async (
   url: string
 ): Promise<InstagramPostData | { error: string }> => {
-  if (!siteConfig.enableInstagram) return { error: "INSTAGRAM_DISABLED" };
+  if (!siteConfig.enableInstagram) return { error: "SOURCE_DISABLED" };
   if (!instagram_validate(url)) return { error: "INSTAGRAM_UNSUPPORTED" };
 
   const canonicalUrl = canonicalInstagramUrl(url);

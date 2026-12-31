@@ -43,6 +43,24 @@ describe("TtlCache", () => {
   });
 });
 
+it("TtlCache drops a value that stops being valid before the TTL", async () => {
+  let now = 0;
+  const cache = new TtlCache<number>(
+    1000,
+    10,
+    () => now,
+    () => 60
+  );
+  const load = vi.fn(async () => 1);
+  await cache.get("a", load);
+  now = 59;
+  await cache.get("a", load);
+  expect(load).toHaveBeenCalledTimes(1);
+  now = 60;
+  await cache.get("a", load);
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 describe("TtlCache eviction", () => {
   it("never evicts a pending load, so concurrent callers still share it", async () => {
     const cache = new TtlCache<number>(1000, 1);

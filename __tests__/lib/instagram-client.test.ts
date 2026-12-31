@@ -74,4 +74,12 @@ describe("getInstagramDump", () => {
     vi.stubEnv("INSTAGRAM_MAX_PER_HOUR", "0");
     await expect(getInstagramDump(post("b"))).resolves.toEqual({});
   });
+
+  it("drops the hourly limit when the Instagram limits are switched off", async () => {
+    vi.stubEnv("INSTAGRAM_MAX_PER_HOUR", "1");
+    vi.stubEnv("INSTAGRAM_QUOTA_ENABLED", "false");
+    ytDlpAnswers(0, "{}");
+    await getInstagramDump(post("a"));
+    await expect(getInstagramDump(post("b"))).resolves.toEqual({});
+  });
 });

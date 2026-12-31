@@ -9,6 +9,7 @@ import {
   type InstagramEntry,
   InstagramError,
 } from "@/lib/instagram-post";
+import { getMediaLimits } from "@/lib/media-limits";
 import { getLog } from "@/lib/request-context";
 import { TtlCache } from "@/lib/youtube-info-cache";
 import { getYtDlpBinaryPath } from "@/lib/ytdlp-binary";
@@ -51,7 +52,7 @@ function takeExtractionSlot(now = Date.now()): void {
   if (state.blockedUntil > now) throw new InstagramError("INSTAGRAM_BLOCKED");
 
   state.extractions = state.extractions.filter((t) => now - t < HOUR_MS);
-  const max = intEnv("INSTAGRAM_MAX_PER_HOUR", 60);
+  const max = getMediaLimits("instagram").enabled ? intEnv("INSTAGRAM_MAX_PER_HOUR", 60) : 0;
   if (max > 0 && state.extractions.length >= max) {
     void trackServer("download_limit_reached", { source: "instagram", reason: "global" });
     throw new InstagramError("INSTAGRAM_BUSY");

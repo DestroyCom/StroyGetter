@@ -29,19 +29,15 @@ RATE_LIMIT_MAX_REQUESTS=10            # Per-IP API rate limit: max requests per 
 RATE_LIMIT_WINDOW_S=60                # Window of the per-IP API rate limit, in seconds.
 ```
 
-### Instagram
+### Sources on / off
+
+Every source is on by default. `"false"` turns it off: its links are refused, its download routes answer `410` and no request reaches it. Replace `TIKTOK` with `YOUTUBE`, `TWITCH` or `INSTAGRAM`.
 
 ```env
-ENABLE_INSTAGRAM=true                 # "false" turns Instagram off.
-INSTAGRAM_DISABLED_MESSAGE=...        # Optional. Custom error shown when ENABLE_INSTAGRAM=false.
-INSTAGRAM_DISABLED_HREF=/app          # Optional. Link for that error.
-INSTAGRAM_MAX_PER_HOUR=60             # Max posts looked up on Instagram per sliding hour, all users together. 0 = no limit.
-INSTAGRAM_COOLDOWN_S=900              # After Instagram blocks the server, wait this long before asking again. 0 = no pause.
+ENABLE_TIKTOK=true                    # "false" turns the source off.
+TIKTOK_DISABLED_MESSAGE=...           # Optional. Custom message shown in the search box when the source is off.
+TIKTOK_DISABLED_HREF=/app             # Optional. Link for that message.
 ```
-
-- See [instagram.md](instagram.md) for how it works and what is supported.
-- A post is looked up once and kept in memory for 30 min; downloading its files does not count.
-- `COOKIES_PATH` is also passed to Instagram calls. Don't put an Instagram session in that file: every visitor's download would run as that account, which can get it banned.
 
 ### YouTube download quotas
 
@@ -58,9 +54,42 @@ YOUTUBE_QUEUE_TIMEOUT_S=300           # Max wait in the queue before being refus
 ```
 
 - Applies to `/api/download/video`, `/api/download/audio` (MP3/WAV) and `/api/download/audio-library-ready`.
-- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued), and TikTok/Twitch.
+- Only an actual download is charged, right before it starts. Free: cache hits (MP4 already merged), requests joining an in-flight download of the same file, video info lookups (cached in memory + SQLite, shared with the page that lists the formats, and not queued). The other sources have their own limits, below.
 - A failed download gives the user's personal slot back; the global slot is kept (the request still reached YouTube). A request refused by the queue, or cancelled before its download started, gets both slots back.
 - The per-IP quota uses the client IP from `X-Forwarded-For` / `X-Real-IP`: run behind a reverse proxy that overwrites these headers and keep the app port unreachable from outside, or a caller can pick which daily bucket is charged. The global quota applies either way.
 - Refusals return `429` (`reason: "personal" | "global"`) or `503` (`reason: "busy"`) with `Retry-After` and `{ error: "YOUTUBE_QUOTA", reason, retryAfterSec }`. The UI shows a message and a link to `/app`.
 - Counters live in memory: a container restart resets them.
 - Start low and raise slowly: YouTube does not publish its thresholds.
+
+### TikTok, Twitch and Instagram limits
+
+Same mechanism, one independent set per source: replace `TIKTOK_` with `TWITCH_` or `INSTAGRAM_` (which has no `INFO_TTL_HOURS`). Only the queue is on by default; the quotas are opt-in. `0` turns a single limit off.
+
+```env
+TIKTOK_QUOTA_ENABLED=true             # Default on. "false" turns quotas, queue and spacing all off, whatever the values below.
+TIKTOK_MAX_CONCURRENT=3               # Max TikTok downloads at once; extra requests wait in a queue. 0 = no limit.
+TIKTOK_MAX_QUEUE=20                   # Requests waiting beyond this are refused (503, "busy"). 0 = unbounded.
+TIKTOK_QUEUE_TIMEOUT_S=60             # Max wait in the queue before being refused (503). 0 = no timeout.
+TIKTOK_DOWNLOAD_SPACING_MS=0          # Pause between the end of a job and the start of the next. 0 = no pause.
+TIKTOK_QUOTA_GLOBAL_PER_HOUR=0        # Max downloads per sliding hour, all users together. 0 = no limit (default).
+TIKTOK_QUOTA_PER_IP_PER_DAY=0         # Max downloads per client IP per sliding 24 h. 0 = no limit (default).
+TIKTOK_INFO_TTL_HOURS=24              # How long post info is reused from SQLite (0 = memory cache only). TikTok info is also dropped when its signed thumbnail URL expires.
+```
+
+- Free: cache hits, requests joining an in-flight download, info lookups, and an MP3 made from an MP4 that is already cached (that conversion still takes a download slot).
+- Refusals use the same statuses as YouTube, with `{ error: "DOWNLOAD_QUOTA", reason, retryAfterSec }`.
+- Failures of the source itself return `{ error }`: `MEDIA_PRIVATE` (403), `MEDIA_UNAVAILABLE` (404), `MEDIA_MISSING_OR_BLOCKED` (404, TikTok gives the same answer for a deleted post and a blocked IP) or `SOURCE_BLOCKED` (503).
+
+### Instagram lookups
+
+Instagram limits how many posts can be viewed without an account from one IP, so lookups are capped on top of the download limits above.
+
+```env
+INSTAGRAM_MAX_PER_HOUR=60             # Max posts looked up on Instagram per sliding hour, all users together. 0 = no limit. Also off when INSTAGRAM_QUOTA_ENABLED=false.
+INSTAGRAM_COOLDOWN_S=900              # After Instagram blocks the server, wait this long before asking again. 0 = no pause.
+```
+
+- A post is looked up once and kept in memory for 30 min; downloading its files does not count here.
+- Photos are streamed straight from Instagram's CDN: they only fall under the per-IP API rate limit.
+- `COOKIES_PATH` is also passed to Instagram calls. Don't put an Instagram session in that file: every visitor's download would run as that account, which can get it banned.
+- See [instagram.md](instagram.md) for what is supported.
